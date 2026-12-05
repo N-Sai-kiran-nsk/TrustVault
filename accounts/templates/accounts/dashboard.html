@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Welcome, {{ user.username }}</h1>
+<p class="muted">
+    TrustVault keeps your documents private until you choose to share them.
+</p>
+
+<div class="grid-stats">
+    <div class="stat">
+        <div class="num">{{ owned_count }}</div>
+        <div class="label">Documents you own</div>
+    </div>
+    <div class="stat">
+        <div class="num">{{ shared_count }}</div>
+        <div class="label">Documents shared with you</div>
+    </div>
+</div>
+
+<div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="margin:0;">My recent documents</h2>
+        <a href="{% url 'upload_document' %}" class="btn btn-small">Upload</a>
+    </div>
+    {% if recent_owned %}
+    <table>
+        <thead>
+            <tr><th>Title</th><th>Size</th><th>Uploaded</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for doc in recent_owned %}
+            <tr>
+                <td>{{ doc.title }}</td>
+                <td>{{ doc.file_size }} bytes</td>
+                <td>{{ doc.uploaded_at|date:"Y-m-d H:i" }}</td>
+                <td><a href="{% url 'document_detail' doc.id %}">Open</a></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">You have not uploaded any documents yet.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>Shared with me</h2>
+    {% if recent_shared %}
+    <table>
+        <thead>
+            <tr><th>Title</th><th>Owner</th><th>Permission</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for share in recent_shared %}
+            <tr>
+                <td>{{ share.document.title }}</td>
+                <td>{{ share.document.owner.username }}</td>
+                <td><span class="badge badge-{{ share.permission }}">{{ share.permission }}</span></td>
+                <td><a href="{% url 'document_detail' share.document.id %}">Open</a></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">Nothing has been shared with you yet.</p>
+    {% endif %}
+</div>
+{% endblock %}
