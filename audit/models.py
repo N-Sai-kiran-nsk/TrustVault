@@ -1,3 +1,123 @@
-from django.db import models
+import hashlib
+import json
 
-# Create your models here.
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+GENESIS_HASH = '0' * 64
+
+
+class AuditAction(models.TextChoices):
+    LOGIN = 'login', 'Login'
+    LOGIN_FAILED = 'login_failed', 'Login failed'
+    LOGOUT = 'logout', 'Logout'
+    UPLOAD = 'upload', 'Upload'
+    SHARE = 'share', 'Share'
+    REVOKE = 'revoke', 'Revoke'
+    VIEW = 'view', 'View'
+    DOWNLOAD = 'download', 'Download'
+    DELETE = 'delete', 'Delete'
+    ACCESS_DENIED = 'access_denied', 'Access denied'
+
+
+class AuditLog(models.Model):
+    """Append-only, tamper-evident audit entry.
+
+    Each row stores the hash of the previous row (``prev_hash``) and a hash of
+    its own contents (``entry_hash``). Changing any field of any row breaks the
+    chain from that point forward, which :func:`audit.services.verify_chain`
+    detects. Rows may be inserted but never updated or deleted through the ORM.
+    """
+
+    id = models.BigAutoField(primary_key=True)
+
+    timestamp = models.DateTimeField(default=timezone.now, db_index=True)
+
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='audit_entries',
+    )
+    # Snapshots so the record stays meaningful even if the user/account changes.
+    actor_username = models.CharField(max_length=150, blank=True, default='')
+
+    action = models.CharField(
+        max_length=32,
+        choices=AuditAction.choices,
+        db_index=True,
+    )
+
+    document = models.ForeignKey(
+        'documents.Document',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='audit_entries',
+    )
+    document_title = models.CharField(max_length=255, blank=True, default='')
+    document_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+
+    target_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='audit_entries_about',
+    )
+    target_username = models.CharField(max_length=150, blank=True, default='')
+
+    metadata = models.JSONField(default=dict, blank=True)
+
+    prev_hash = models.CharField(max_length=64)
+    entry_hash = models.CharField(max_length=64, unique=True)
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'audit log entry'
+        verbose_name_plural = 'audit log entries'
+
+    def __str__(self):
+        return f'#{self.pk} {self.action} by {self.actor_username or "unknown"}'
+
+    def canonical_payload(self):
+        """Deterministic representation of the fields covered by the hash."""
+        data = {
+            'prev_hash': self.prev_hash,
+            'timestamp': self.timestamp.isoformat(),
+            'actor_id': self.actor_id,
+            'actor_username': self.actor_username,
+            'action': self.action,
+            'document_id': str(self.document_uuid) if self.document_uuid else None,
+            'document_title': self.document_title,
+            'target_user_id': self.target_user_id,
+            'target_username': self.target_username,
+            'metadata': self.metadata or {},
+        }
+        return json.dumps(
+            data,
+            sort_keys=True,
+            separators=(',', ':'),
+            default=str,
+        )
+
+    def compute_hash(self):
+        return hashlib.sha256(
+            self.canonical_payload().encode('utf-8')
+        ).hexdigest()
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError(
+                'Audit entries are append-only and cannot be modified.'
+            )
+        if not self.prev_hash:
+            self.prev_hash = GENESIS_HASH
+        if not self.entry_hash:
+            self.entry_hash = self.compute_hash()
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError('Audit entries are append-only and cannot be deleted.')

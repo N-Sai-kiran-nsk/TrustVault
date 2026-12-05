@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Audit Log{% endblock %}
+{% block content %}
+<h1>Audit Log</h1>
+<p class="muted">
+    Every security-relevant action is recorded with who, what, which document
+    and when. Entries are append-only and hash-chained.
+</p>
+
+{% if chain_ok %}
+<div class="card" style="border-left:4px solid #16a34a; padding:16px 22px;">
+    <strong style="color:#166534;">Integrity verified.</strong>
+    <span class="muted small">All {{ total }} entries link correctly in the hash chain.</span>
+</div>
+{% else %}
+<div class="card" style="border-left:4px solid #dc2626; padding:16px 22px;">
+    <strong style="color:#991b1b;">WARNING: audit chain broken at entry #{{ broken_at }}.</strong>
+    <span class="muted small">The trail has been tampered with.</span>
+</div>
+{% endif %}
+
+<div class="card">
+    <form method="get" style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; margin-bottom:16px;">
+        <div style="min-width:180px;">
+            <label for="action">Action</label>
+            <select id="action" name="action">
+                <option value="">All actions</option>
+                {% for value, label in actions %}
+                <option value="{{ value }}" {% if value == selected_action %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div><button type="submit" class="btn">Filter</button></div>
+    </form>
+
+    {% if page.object_list %}
+    <table>
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>When (UTC)</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Document</th>
+                <th>Target</th>
+                <th>Hash</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for entry in page.object_list %}
+            <tr>
+                <td class="small">{{ entry.id }}</td>
+                <td class="small">{{ entry.timestamp|date:"Y-m-d H:i:s" }}</td>
+                <td>{{ entry.actor_username|default:"-" }}</td>
+                <td><span class="badge {% if entry.action == 'revoke' or entry.action == 'delete' or entry.action == 'access_denied' or entry.action == 'login_failed' %}badge-danger{% else %}badge-view{% endif %}">{{ entry.action }}</span></td>
+                <td>
+                    {% if entry.document %}
+                        <a href="{% url 'document_detail' entry.document.id %}">{{ entry.document_title }}</a>
+                    {% else %}
+                        {{ entry.document_title|default:"-" }}
+                    {% endif %}
+                </td>
+                <td class="small">{{ entry.target_username|default:"-" }}</td>
+                <td class="small" title="{{ entry.entry_hash }}">{{ entry.entry_hash|slice:":10" }}&hellip;</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <div style="margin-top:18px; display:flex; gap:14px; align-items:center;">
+        {% if page.has_previous %}
+        <a class="btn btn-small" href="?page={{ page.previous_page_number }}{% if selected_action %}&action={{ selected_action }}{% endif %}">Previous</a>
+        {% endif %}
+        <span class="muted small">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}
+        <a class="btn btn-small" href="?page={{ page.next_page_number }}{% if selected_action %}&action={{ selected_action }}{% endif %}">Next</a>
+        {% endif %}
+    </div>
+    {% else %}
+    <p class="muted">No audit entries to show.</p>
+    {% endif %}
+</div>
+{% endblock %}
