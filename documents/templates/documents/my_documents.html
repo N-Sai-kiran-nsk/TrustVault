@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}My Documents{% endblock %}
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center;">
+    <h1 style="margin-bottom:0;">My Documents</h1>
+    <a href="{% url 'upload_document' %}" class="btn">Upload</a>
+</div>
+
+<div class="card" style="margin-top:18px;">
+    {% if documents %}
+    <table>
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>File</th>
+                <th>Shared with</th>
+                <th>Uploaded</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for doc in documents %}
+            <tr>
+                <td><a href="{% url 'document_detail' doc.id %}">{{ doc.title }}</a></td>
+                <td class="small">{{ doc.original_filename }}</td>
+                <td>{{ doc.shares.count }} user{{ doc.shares.count|pluralize }}</td>
+                <td class="small">{{ doc.uploaded_at|date:"Y-m-d H:i" }}</td>
+                <td>
+                    <a class="btn btn-small" href="{% url 'view_document' doc.id %}" target="_blank" rel="noopener">View</a>
+                    <a class="btn btn-small" style="background:#0d9488;" href="{% url 'download_document' doc.id %}">Download</a>
+                    <a class="btn btn-small" style="background:#64748b;" href="{% url 'document_detail' doc.id %}">Manage</a>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">You have not uploaded any documents yet.</p>
+    {% endif %}
+</div>
+{% endblock %}

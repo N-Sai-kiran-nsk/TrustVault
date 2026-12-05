@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Shared With Me{% endblock %}
+{% block content %}
+<h1>Shared With Me</h1>
+<p class="muted">
+    You can open a document while it is shared. If the owner revokes access,
+    these links stop working immediately.
+</p>
+
+<div class="card">
+    {% if shares %}
+    <table>
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Owner</th>
+                <th>Permission</th>
+                <th>Shared by</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for share in shares %}
+            <tr>
+                <td><a href="{% url 'document_detail' share.document.id %}">{{ share.document.title }}</a></td>
+                <td>{{ share.document.owner.username }}</td>
+                <td><span class="badge badge-{{ share.permission }}">{{ share.permission }}</span></td>
+                <td class="small">{{ share.shared_by.username|default:"-" }}</td>
+                <td>
+                    <a class="btn btn-small" href="{% url 'view_document' share.document.id %}" target="_blank" rel="noopener">View</a>
+                    {% if share.permission == "download" %}
+                    <a class="btn btn-small" style="background:#0d9488;" href="{% url 'download_document' share.document.id %}">Download</a>
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">Nothing has been shared with you yet.</p>
+    {% endif %}
+</div>
+{% endblock %}

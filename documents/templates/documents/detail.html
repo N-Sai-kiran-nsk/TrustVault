@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}{{ document.title }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'my_documents' %}">&larr; My documents</a></p>
+
+<div class="card">
+    <div style="display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap;">
+        <div>
+            <h1 style="margin-bottom:6px;">{{ document.title }}</h1>
+            <p class="muted small" style="margin:0;">
+                {{ document.original_filename }} &middot;
+                {{ document.file_size }} bytes &middot;
+                uploaded {{ document.uploaded_at|date:"Y-m-d H:i" }}
+                by {{ document.owner.username }}
+            </p>
+            <p class="small" style="margin-top:8px;">
+                Your access:
+                <span class="badge badge-{{ permission }}">{{ permission }}</span>
+            </p>
+        </div>
+        <div>
+            <a class="btn" href="{% url 'view_document' document.id %}" target="_blank" rel="noopener">View</a>
+            {% if can_download %}
+            <a class="btn" style="background:#0d9488;" href="{% url 'download_document' document.id %}">Download</a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if can_manage %}
+<div class="card">
+    <h2>Share this document</h2>
+    <p class="muted small">
+        Only you (the owner) can grant or revoke access. Download permission
+        also allows viewing.
+    </p>
+    <form method="post" action="{% url 'share_document' document.id %}">
+        {% csrf_token %}
+        <div style="display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap;">
+            <div style="flex:1; min-width:220px;">{{ share_form.username.label_tag }}{{ share_form.username }}</div>
+            <div style="min-width:160px;">{{ share_form.permission.label_tag }}{{ share_form.permission }}</div>
+            <div><button type="submit" class="btn">Share</button></div>
+        </div>
+        {{ share_form.username.errors }}
+    </form>
+</div>
+
+<div class="card">
+    <h2>People with access</h2>
+    {% if shares %}
+    <table>
+        <thead>
+            <tr><th>User</th><th>Permission</th><th>Granted by</th><th>Since</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for share in shares %}
+            <tr>
+                <td>{{ share.user.username }}</td>
+                <td><span class="badge badge-{{ share.permission }}">{{ share.permission }}</span></td>
+                <td class="small">{{ share.shared_by.username|default:"-" }}</td>
+                <td class="small">{{ share.created_at|date:"Y-m-d H:i" }}</td>
+                <td>
+                    <form method="post" action="{% url 'revoke_document' document.id %}"
+                          onsubmit="return confirm('Revoke access for {{ share.user.username|escapejs }}?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="user_id" value="{{ share.user.id }}">
+                        <button type="submit" class="btn btn-small btn-danger">Revoke</button>
+                    </form>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">This document is private. Nobody else has access.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>Danger zone</h2>
+    <p class="muted small">Deleting removes the file and revokes every share.</p>
+    <form method="post" action="{% url 'delete_document' document.id %}"
+          onsubmit="return confirm('Delete this document permanently?');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger">Delete document</button>
+    </form>
+</div>
+{% endif %}
+{% endblock %}

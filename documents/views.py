@@ -1,3 +1,336 @@
-from django.shortcuts import render
+import uuid
 
-# Create your views here.
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.utils.http import content_disposition_header
+from django.views.decorators.http import require_POST
+
+from audit.models import AuditAction
+from audit.services import record
+
+from . import storage
+from .forms import DocumentUploadForm, ShareForm
+from .models import Document, DocumentShare
+from .permissions import (
+    can_download,
+    can_manage,
+    can_view,
+    effective_permission,
+)
+
+
+def _get_active_document(document_id):
+    return get_object_or_404(
+        Document.objects.select_related('owner'),
+        pk=document_id,
+        is_deleted=False,
+    )
+
+
+def _log_denied(request, document, path):
+    record(
+        action=AuditAction.ACCESS_DENIED,
+        actor=request.user,
+        document=document,
+        metadata={
+            'path': path,
+            'method': request.method,
+            'ip': request.META.get('REMOTE_ADDR', ''),
+        },
+    )
+
+
+def _streamed_response(request, document, disposition):
+    try:
+        data = storage.download_bytes(document.storage_path)
+    except storage.StorageError:
+        return HttpResponse(
+            'The stored file could not be retrieved. Please try again.',
+            status=502,
+            content_type='text/plain',
+        )
+
+    response = HttpResponse(data, content_type=document.content_type)
+    response['Content-Disposition'] = content_disposition_header(
+        disposition == 'attachment', document.original_filename
+    )
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['Cache-Control'] = 'private, no-store'
+    return response
+
+
+@login_required
+def my_documents(request):
+    documents = (
+        Document.objects
+        .filter(owner=request.user, is_deleted=False)
+        .prefetch_related('shares')
+    )
+    return render(
+        request,
+        'documents/my_documents.html',
+        {'documents': documents},
+    )
+
+
+@login_required
+def shared_documents(request):
+    shares = (
+        DocumentShare.objects
+        .filter(user=request.user, document__is_deleted=False)
+        .select_related('document', 'document__owner', 'shared_by')
+    )
+    return render(
+        request,
+        'documents/shared_documents.html',
+        {'shares': shares},
+    )
+
+
+@login_required
+def upload_document(request):
+    if request.method == 'POST':
+        form = DocumentUploadForm(request.POST, request.FILES)
+
+        if form.is_valid():
+            uploaded_file = form.cleaned_data['file']
+            extension = form.cleaned_data['extension']
+            content_type = form.cleaned_data['detected_content_type']
+
+            storage_path = (
+                f'users/{request.user.id}/{uuid.uuid4()}{extension}'
+            )
+            file_bytes = uploaded_file.read()
+
+            try:
+                storage.upload_bytes(
+                    storage_path, file_bytes, content_type
+                )
+            except storage.StorageError:
+                messages.error(
+                    request,
+                    'Document upload failed while storing the file. '
+                    'Please try again.',
+                )
+            else:
+                document = form.save(commit=False)
+                document.owner = request.user
+                document.original_filename = uploaded_file.name
+                document.storage_path = storage_path
+                document.content_type = content_type
+                document.file_size = uploaded_file.size
+
+                with transaction.atomic():
+                    document.save()
+                    record(
+                        action=AuditAction.UPLOAD,
+                        actor=request.user,
+                        document=document,
+                        metadata={
+                            'filename': document.original_filename,
+                            'size': document.file_size,
+                            'content_type': document.content_type,
+                        },
+                    )
+
+                messages.success(
+                    request, 'Your document was uploaded successfully.'
+                )
+                return redirect(
+                    'document_detail', document_id=document.id
+                )
+    else:
+        form = DocumentUploadForm()
+
+    return render(request, 'documents/upload.html', {'form': form})
+
+
+@login_required
+def document_detail(request, document_id):
+    document = _get_active_document(document_id)
+    permission = effective_permission(request.user, document)
+
+    if permission is None:
+        _log_denied(request, document, 'detail')
+        raise Http404
+
+    manage = can_manage(request.user, document)
+
+    return render(
+        request,
+        'documents/detail.html',
+        {
+            'document': document,
+            'permission': permission,
+            'can_manage': manage,
+            'can_download': can_download(request.user, document),
+            'shares': (
+                document.shares.select_related('user', 'shared_by')
+                if manage else None
+            ),
+            'share_form': ShareForm() if manage else None,
+        },
+    )
+
+
+@login_required
+def view_document(request, document_id):
+    document = _get_active_document(document_id)
+
+    if not can_view(request.user, document):
+        _log_denied(request, document, 'view')
+        raise Http404
+
+    response = _streamed_response(request, document, 'inline')
+    if response.status_code == 200:
+        record(
+            action=AuditAction.VIEW,
+            actor=request.user,
+            document=document,
+            metadata={'ip': request.META.get('REMOTE_ADDR', '')},
+        )
+    return response
+
+
+@login_required
+def download_document(request, document_id):
+    document = _get_active_document(document_id)
+
+    if not can_download(request.user, document):
+        _log_denied(request, document, 'download')
+        raise Http404
+
+    response = _streamed_response(request, document, 'attachment')
+    if response.status_code == 200:
+        record(
+            action=AuditAction.DOWNLOAD,
+            actor=request.user,
+            document=document,
+            metadata={'ip': request.META.get('REMOTE_ADDR', '')},
+        )
+    return response
+
+
+@login_required
+@require_POST
+def share_document(request, document_id):
+    document = _get_active_document(document_id)
+
+    if not can_manage(request.user, document):
+        _log_denied(request, document, 'share')
+        raise Http404
+
+    form = ShareForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, 'Could not share: check the username.')
+        return redirect('document_detail', document_id=document.id)
+
+    target_user = form.target_user
+    permission = form.cleaned_data['permission']
+
+    if target_user.pk == document.owner_id:
+        messages.error(
+            request, 'The owner already has full access to this document.'
+        )
+        return redirect('document_detail', document_id=document.id)
+
+    with transaction.atomic():
+        _, created = DocumentShare.objects.update_or_create(
+            document=document,
+            user=target_user,
+            defaults={
+                'permission': permission,
+                'shared_by': request.user,
+            },
+        )
+
+        record(
+            action=AuditAction.SHARE,
+            actor=request.user,
+            document=document,
+            target_user=target_user,
+            metadata={
+                'permission': permission,
+                'new_grant': created,
+            },
+        )
+
+    messages.success(
+        request,
+        f'{target_user.username} now has {permission} access.',
+    )
+    return redirect('document_detail', document_id=document.id)
+
+
+@login_required
+@require_POST
+def revoke_document(request, document_id):
+    document = _get_active_document(document_id)
+
+    if not can_manage(request.user, document):
+        _log_denied(request, document, 'revoke')
+        raise Http404
+
+    user_id = request.POST.get('user_id')
+    share = (
+        DocumentShare.objects
+        .filter(document=document, user_id=user_id)
+        .select_related('user')
+        .first()
+    )
+
+    if share is None:
+        messages.error(request, 'That user does not have access.')
+        return redirect('document_detail', document_id=document.id)
+
+    target_user = share.user
+    previous_permission = share.permission
+
+    with transaction.atomic():
+        share.delete()
+        record(
+            action=AuditAction.REVOKE,
+            actor=request.user,
+            document=document,
+            target_user=target_user,
+            metadata={'previous_permission': previous_permission},
+        )
+
+    messages.success(
+        request, f'Access for {target_user.username} has been revoked.'
+    )
+    return redirect('document_detail', document_id=document.id)
+
+
+@login_required
+@require_POST
+def delete_document(request, document_id):
+    document = _get_active_document(document_id)
+
+    if not can_manage(request.user, document):
+        _log_denied(request, document, 'delete')
+        raise Http404
+
+    storage.delete_bytes(document.storage_path)
+
+    with transaction.atomic():
+        document.shares.all().delete()
+        document.is_deleted = True
+        document.deleted_at = timezone.now()
+        document.save(
+            update_fields=['is_deleted', 'deleted_at', 'updated_at']
+        )
+
+        record(
+            action=AuditAction.DELETE,
+            actor=request.user,
+            document=document,
+            metadata={'filename': document.original_filename},
+        )
+
+    messages.success(request, 'Document deleted.')
+    return redirect('my_documents')

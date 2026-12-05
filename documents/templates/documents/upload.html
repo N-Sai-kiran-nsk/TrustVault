@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Upload Document{% endblock %}
+{% block content %}
+<h1>Upload a document</h1>
+<p class="muted">
+    Documents are private to you until you explicitly share them with someone.
+    Allowed: PDF, PNG, JPG, TXT up to 10&nbsp;MB.
+</p>
+
+<div class="card">
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="btn">Upload</button>
+        <a href="{% url 'my_documents' %}" class="btn" style="background:#64748b;">Cancel</a>
+    </form>
+</div>
+{% endblock %}
