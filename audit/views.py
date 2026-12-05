@@ -54,6 +54,7 @@ def audit_logs(request):
             'page': page,
             'actions': AuditAction.choices,
             'selected_action': action,
+            'selected_document': document_id,
             'chain_ok': chain_ok,
             'broken_at': broken_at,
             'total': paginator.count,

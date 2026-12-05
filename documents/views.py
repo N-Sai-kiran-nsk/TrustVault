@@ -2,7 +2,9 @@ import uuid
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -175,30 +177,48 @@ def _pdf_preview_response(request, document):
 @never_cache
 @login_required
 def my_documents(request):
+    query = request.GET.get('q', '').strip()
     documents = (
         Document.objects
         .filter(owner=request.user, is_deleted=False)
         .prefetch_related('shares')
     )
+    if query:
+        documents = documents.filter(
+            Q(title__icontains=query) | Q(original_filename__icontains=query)
+        )
+
+    paginator = Paginator(documents, 20)
+    page_obj = paginator.get_page(request.GET.get('page'))
     return render(
         request,
         'documents/my_documents.html',
-        {'documents': documents},
+        {'page_obj': page_obj, 'query': query},
     )
 
 
 @never_cache
 @login_required
 def shared_documents(request):
+    query = request.GET.get('q', '').strip()
     shares = (
         DocumentShare.objects
         .filter(user=request.user, document__is_deleted=False)
         .select_related('document', 'document__owner', 'shared_by')
     )
+    if query:
+        shares = shares.filter(
+            Q(document__title__icontains=query)
+            | Q(document__original_filename__icontains=query)
+            | Q(document__owner__username__icontains=query)
+        )
+
+    paginator = Paginator(shares, 20)
+    page_obj = paginator.get_page(request.GET.get('page'))
     return render(
         request,
         'documents/shared_documents.html',
-        {'shares': shares},
+        {'page_obj': page_obj, 'query': query},
     )
 
 

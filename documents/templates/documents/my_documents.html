@@ -1,39 +1,56 @@
 {% extends "base.html" %}
 {% block title %}My Documents{% endblock %}
 {% block content %}
-<div style="display:flex; justify-content:space-between; align-items:center;">
+<div style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
     <h1 style="margin-bottom:0;">My Documents</h1>
     <a href="{% url 'upload_document' %}" class="btn">Upload</a>
 </div>
 
 <div class="card" style="margin-top:18px;">
-    {% if documents %}
+    <form method="get" class="search-form" role="search" aria-label="Search your documents">
+        <div class="search-input">
+            <label for="q">Search</label>
+            <input id="q" type="search" name="q" value="{{ query }}" placeholder="Title or filename">
+        </div>
+        <button type="submit" class="btn btn-small">Search</button>
+        {% if query %}
+        <a href="{% url 'my_documents' %}" class="btn btn-small btn-neutral">Clear</a>
+        {% endif %}
+    </form>
+
+    {% if page_obj.object_list %}
+    <div class="table-wrap">
     <table>
+        <caption>Documents you own{% if query %} matching "{{ query }}"{% endif %}</caption>
         <thead>
             <tr>
-                <th>Title</th>
-                <th>File</th>
-                <th>Shared with</th>
-                <th>Uploaded</th>
-                <th>Actions</th>
+                <th scope="col">Title</th>
+                <th scope="col">File</th>
+                <th scope="col">Shared with</th>
+                <th scope="col">Uploaded</th>
+                <th scope="col">Actions</th>
             </tr>
         </thead>
         <tbody>
-        {% for doc in documents %}
+        {% for doc in page_obj %}
             <tr>
                 <td><a href="{% url 'document_detail' doc.id %}">{{ doc.title }}</a></td>
                 <td class="small">{{ doc.original_filename }}</td>
                 <td>{{ doc.shares.count }} user{{ doc.shares.count|pluralize }}</td>
                 <td class="small">{{ doc.uploaded_at|date:"Y-m-d H:i" }}</td>
                 <td>
-                    <a class="btn btn-small" href="{% url 'view_document' doc.id %}" target="_blank" rel="noopener">View</a>
-                    <a class="btn btn-small" style="background:#0d9488;" href="{% url 'download_document' doc.id %}">Download</a>
-                    <a class="btn btn-small" style="background:#64748b;" href="{% url 'document_detail' doc.id %}">Manage</a>
+                    <a class="btn btn-small" href="{% url 'view_document' doc.id %}" target="_blank" rel="noopener" aria-label="View {{ doc.title }} (opens in a new tab)">View</a>
+                    <a class="btn btn-small btn-download" href="{% url 'download_document' doc.id %}" aria-label="Download {{ doc.title }}">Download</a>
+                    <a class="btn btn-small btn-neutral" href="{% url 'document_detail' doc.id %}" aria-label="Manage {{ doc.title }}">Manage</a>
                 </td>
             </tr>
         {% endfor %}
         </tbody>
     </table>
+    </div>
+    {% include "includes/pagination.html" %}
+    {% elif query %}
+    <p class="muted">No documents match "{{ query }}".</p>
     {% else %}
     <p class="muted">You have not uploaded any documents yet.</p>
     {% endif %}

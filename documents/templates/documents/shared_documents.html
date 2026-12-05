@@ -8,34 +8,51 @@
 </p>
 
 <div class="card">
-    {% if shares %}
+    <form method="get" class="search-form" role="search" aria-label="Search documents shared with you">
+        <div class="search-input">
+            <label for="q">Search</label>
+            <input id="q" type="search" name="q" value="{{ query }}" placeholder="Title, filename, or owner">
+        </div>
+        <button type="submit" class="btn btn-small">Search</button>
+        {% if query %}
+        <a href="{% url 'shared_documents' %}" class="btn btn-small btn-neutral">Clear</a>
+        {% endif %}
+    </form>
+
+    {% if page_obj.object_list %}
+    <div class="table-wrap">
     <table>
+        <caption>Documents shared with you{% if query %} matching "{{ query }}"{% endif %}</caption>
         <thead>
             <tr>
-                <th>Title</th>
-                <th>Owner</th>
-                <th>Permission</th>
-                <th>Shared by</th>
-                <th>Actions</th>
+                <th scope="col">Title</th>
+                <th scope="col">Owner</th>
+                <th scope="col">Permission</th>
+                <th scope="col">Shared by</th>
+                <th scope="col">Actions</th>
             </tr>
         </thead>
         <tbody>
-        {% for share in shares %}
+        {% for share in page_obj %}
             <tr>
                 <td><a href="{% url 'document_detail' share.document.id %}">{{ share.document.title }}</a></td>
                 <td>{{ share.document.owner.username }}</td>
                 <td><span class="badge badge-{{ share.permission }}">{{ share.permission }}</span></td>
                 <td class="small">{{ share.shared_by.username|default:"-" }}</td>
                 <td>
-                    <a class="btn btn-small" href="{% url 'view_document' share.document.id %}" target="_blank" rel="noopener">View</a>
+                    <a class="btn btn-small" href="{% url 'view_document' share.document.id %}" target="_blank" rel="noopener" aria-label="View {{ share.document.title }} (opens in a new tab)">View</a>
                     {% if share.permission == "download" %}
-                    <a class="btn btn-small" style="background:#0d9488;" href="{% url 'download_document' share.document.id %}">Download</a>
+                    <a class="btn btn-small btn-download" href="{% url 'download_document' share.document.id %}" aria-label="Download {{ share.document.title }}">Download</a>
                     {% endif %}
                 </td>
             </tr>
         {% endfor %}
         </tbody>
     </table>
+    </div>
+    {% include "includes/pagination.html" %}
+    {% elif query %}
+    <p class="muted">No shared documents match "{{ query }}".</p>
     {% else %}
     <p class="muted">Nothing has been shared with you yet.</p>
     {% endif %}

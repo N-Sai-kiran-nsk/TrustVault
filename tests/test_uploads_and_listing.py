@@ -99,3 +99,32 @@ class ListingTests(TestCase):
         self.client.force_login(self.owner)
         response = self.client.get(reverse('shared_documents'))
         self.assertContains(response, 'Nothing has been shared with you yet.')
+
+    def test_my_documents_search_and_pagination(self):
+        for i in range(22):
+            make_document(self.owner, title=f'Doc {i:02d}')
+        self.client.force_login(self.owner)
+
+        page1 = self.client.get(reverse('my_documents'))
+        self.assertContains(page1, 'Page 1 of 2')
+        page2 = self.client.get(reverse('my_documents'), {'page': 2})
+        self.assertContains(page2, 'Page 2 of 2')
+
+        filtered = self.client.get(reverse('my_documents'), {'q': 'Doc 05'})
+        self.assertContains(filtered, 'Doc 05')
+        self.assertNotContains(filtered, 'Doc 06')
+
+        no_match = self.client.get(reverse('my_documents'), {'q': 'NoSuchDoc'})
+        self.assertContains(no_match, 'No documents match')
+
+    def test_shared_documents_search_and_pagination(self):
+        for i in range(22):
+            doc = make_document(self.viewer, title=f'Shared {i:02d}')
+            grant(doc, self.owner, DocumentShare.Permission.VIEW)
+        self.client.force_login(self.owner)
+
+        page1 = self.client.get(reverse('shared_documents'))
+        self.assertContains(page1, 'Page 1 of 2')
+        filtered = self.client.get(reverse('shared_documents'), {'q': 'Shared 11'})
+        self.assertContains(filtered, 'Shared 11')
+        self.assertNotContains(filtered, 'Shared 12')
