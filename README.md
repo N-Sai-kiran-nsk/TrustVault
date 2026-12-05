@@ -21,9 +21,10 @@ Built for the **Snovasys Fresher Hiring Challenge 2026**.
 3. **Share** – the owner grants a specific user **view** or **download** access.
 4. **Access** – a user can open (`view`) or download a document only at the level
    granted and only while the grant exists. Every decision is made on the server.
-   View-only recipients of a PDF never receive the original file: pages are
-   rasterised server-side to watermarked PNGs, so the browser's PDF viewer does
-   not expose a download/save action for the original document.
+   View-only recipients never receive the original file: PDF pages are
+   rasterised server-side to watermarked PNGs, images are re-rendered with a
+   watermark, and text is shown as escaped HTML. Download-capable users still
+   receive the original.
 5. **Revoke** – the owner removes a grant. Every previously working URL fails on
    the very next request.
 6. **Audit** – upload, share, revoke, view, download, login (and denied attempts)
@@ -37,10 +38,10 @@ Built for the **Snovasys Fresher Hiring Challenge 2026**.
 | Guarantee | Implementation |
 | --- | --- |
 | **G1** No unauthorised access | `documents/permissions.py` is called by every document view. Unauthorised requests return **404** (no existence leak) *before* any file is fetched. Random/UUID guessing cannot bypass it. |
-| **G2** Revoke is immediate | Permissions are read from the database on **every** request. There are no standalone share URLs or cached grants. Deleting the `DocumentShare` row is the revoke. |
-| **G3** Permission levels enforced | Separate `view_document` and `download_document` endpoints, each with its own server-side check. A view-only user gets 404 on download; view-only PDFs are rasterised to watermarked PNGs (`documents/preview.py`), so the raw PDF is never sent to them. |
-| **G4** Owner-only control | `can_manage()` gates share / revoke / delete. Naming someone else's document id is refused (404). Admins are also allowed. |
-| **G5** Tamper-evident audit | `audit/models.py` + `audit/services.py` implement a SHA-256 hash chain. ORM updates/deletes are blocked; the admin is read-only; `verify_chain()` detects edits. |
+| **G2** Revoke is immediate | Permissions are read from the database on **every** request. There are no standalone share URLs or cached grants. Deleting the `DocumentShare` row is the revoke. Protected document responses are `no-store`/`no-cache`, and the UI forces a reload when a page is restored from the browser's back-forward cache. |
+| **G3** Permission levels enforced | Separate `view_document` and `download_document` endpoints, each with its own server-side check. A view-only user gets 404 on download; PDFs are rasterised, images are re-rendered, and text is escaped into a preview page (`documents/preview.py`), so the original bytes are not sent to them. |
+| **G4** Owner-only control | `can_manage()` gates share / revoke / delete. Naming someone else's document id is refused (404). Admins are also allowed (current policy: admins are trusted operators with full access). |
+| **G5** Tamper-evident audit | `audit/models.py` + `audit/services.py` implement a SHA-256 hash chain. Model, queryset and Django-admin mutations are blocked; audit user FKs use `PROTECT` so deleting an account cannot rewrite hashed ids; `verify_chain()` detects edits. |
 
 The tests that prove each guarantee are listed in [`THREATS.md`](THREATS.md).
 
@@ -93,6 +94,8 @@ file**. The test suite mocks storage, so tests run offline.
 | `SUPABASE_URL` | yes | Supabase project URL. |
 | `SUPABASE_SECRET_KEY` | yes | Supabase service role key (server-only). |
 | `SUPABASE_BUCKET_NAME` | yes | Private bucket name. |
+| `LOGIN_THROTTLE_WINDOW` | no | Throttle window in seconds (default `300`). |
+| `LOGIN_THROTTLE_MAX_ATTEMPTS` | no | Failed attempts per IP/username before `429` (default `10`). |
 
 > The Supabase service key is powerful. It is read from the server environment,
 > never shipped to the browser, and `.env` is git-ignored.
@@ -113,8 +116,12 @@ The security suite lives in `tests/`:
 - `test_audit.py` – G5 (one entry per action, chain linkage, tamper detection,
   append-only enforcement, end-to-end lifecycle).
 - `test_uploads_and_listing.py` – upload validation and listing pages.
+- `test_hardening.py` – admin read-only enforcement, CSRF enforcement,
+  filename sanitisation, ambiguous usernames, invalid ids, view-only image/text
+  preview leaks, login throttling, and safe `next` redirects.
 
-Storage calls are mocked, so no network access is required.
+Storage calls are mocked, so no network access is required. The suite has **71
+tests** and runs offline.
 
 ---
 
@@ -173,21 +180,27 @@ document request; the UI only reflects it. Files never leave the private bucket
 except through `view_document` / `download_document`, which check the database
 first. Download-capable users receive the original streamed `inline` or
 `attachment` with `nosniff` and `Cache-Control: no-store`; view-only recipients
-of a PDF instead get a server-rendered, watermarked page image. Revocation
-deletes the grant row, so it is effective immediately with no token to expire.
-The audit log is append-only at the model and admin layers and hash-chained, so
-any edit to history is detectable.
+get server-rendered, watermarked previews (rasterised PDFs, re-rendered images,
+escaped text). Revocation deletes the grant row, so it is effective immediately
+with no token to expire. The audit log is append-only at the model, queryset and
+admin layers and hash-chained, so any edit to history is detectable. Login
+attempts are throttled per IP/username to slow online guessing.
 
 ## Known limitations / not finished
 
 - Hash chaining makes tampering **detectable**, not impossible for someone with
   direct database access. See the honest discussion in `THREATS.md`.
-- A view-only user can still screenshot or save the rendered page image they are
-  shown — any content displayed on screen can be captured. Rasterising prevents
-  downloading the original PDF, not capturing displayed pixels.
+- A view-only user can still screenshot or copy content they are shown — any
+  content displayed on screen can be captured. Previewing prevents obtaining the
+  original file, not capturing displayed pixels or text.
 - Audit-chain writes are serialised with a process lock plus a PostgreSQL
   advisory lock; this is sufficient for the expected load but is not a
   distributed transaction manager.
-- No email verification, password reset, or rate limiting yet. Login failures
-  are audited instead.
-- Files are limited to PDF/PNG/JPG/TXT up to 10 MB.
+- Login throttling uses Django's cache. Locally this is per-process; point
+  `CACHES` at Redis/Memcached if the app runs as multiple instances.
+- No email verification or password reset yet.
+- Admins are trusted operators: the confirmed product policy gives them full
+  document access. If G1 must include admins later, switch to metadata/audit-only
+  admin access.
+- Files are limited to PDF/PNG/JPG/TXT up to 10 MB; content is type-checked but
+  not antivirus-scanned.

@@ -3,7 +3,10 @@
 from unittest.mock import patch
 
 from django.contrib.admin.sites import AdminSite
+from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
+from django.db.models.deletion import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
 
@@ -152,10 +155,12 @@ class AuditTrailTests(TestCase):
         )
         record(action=AuditAction.VIEW, actor=self.viewer, document=self.document)
 
-        # Bypass the model guard the way a direct database edit would.
-        AuditLog.objects.filter(pk=middle.pk).update(
-            document_title='Cover-up'
-        )
+        # Bypass the ORM guards the way a direct database edit would.
+        with connection.cursor() as cursor:
+            cursor.execute(
+                'UPDATE audit_auditlog SET document_title = %s WHERE id = %s',
+                ['Cover-up', middle.pk],
+            )
 
         ok, broken = verify_chain()
         self.assertFalse(ok)
@@ -167,7 +172,11 @@ class AuditTrailTests(TestCase):
             action=AuditAction.VIEW, actor=self.viewer, document=self.document
         )
 
-        AuditLog.objects.filter(pk=second.pk).update(prev_hash='f' * 64)
+        with connection.cursor() as cursor:
+            cursor.execute(
+                'UPDATE audit_auditlog SET prev_hash = %s WHERE id = %s',
+                ['f' * 64, second.pk],
+            )
 
         ok, broken = verify_chain()
         self.assertFalse(ok)
@@ -188,6 +197,45 @@ class AuditTrailTests(TestCase):
         with self.assertRaises(ValueError):
             entry.delete()
         self.assertTrue(AuditLog.objects.filter(pk=entry.pk).exists())
+
+    def test_queryset_bulk_mutations_are_blocked(self):
+        entry = record(
+            action=AuditAction.UPLOAD, actor=self.owner, document=self.document
+        )
+
+        with self.assertRaises(ValueError):
+            AuditLog.objects.filter(pk=entry.pk).update(
+                document_title='changed'
+            )
+        with self.assertRaises(ValueError):
+            AuditLog.objects.filter(pk=entry.pk).delete()
+        with self.assertRaises(ValueError):
+            AuditLog.objects.create(
+                action=AuditAction.VIEW,
+                actor=self.owner,
+                document=self.document,
+                prev_hash=entry.entry_hash,
+            )
+
+        self.assertTrue(AuditLog.objects.filter(pk=entry.pk).exists())
+        ok, broken = verify_chain()
+        self.assertTrue(ok, f'chain broken at {broken}')
+
+    def test_user_with_audit_history_cannot_be_deleted(self):
+        record(
+            action=AuditAction.SHARE,
+            actor=self.owner,
+            document=self.document,
+            target_user=self.viewer,
+        )
+
+        with self.assertRaises(ProtectedError):
+            self.owner.delete()
+        with self.assertRaises(ProtectedError):
+            self.viewer.delete()
+
+        self.assertTrue(User.objects.filter(pk=self.owner.pk).exists())
+        self.assertTrue(User.objects.filter(pk=self.viewer.pk).exists())
 
     def test_admin_exposes_audit_as_read_only(self):
         admin_view = AuditLogAdmin(AuditLog, AdminSite())

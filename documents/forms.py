@@ -11,18 +11,29 @@ MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
 ALLOWED_UPLOADS = {
     '.pdf': (('application/pdf',), b'%PDF-'),
     '.png': (('image/png',), b'\x89PNG\r\n\x1a\n'),
-    '.jpg': (('image/jpeg',), b'\xff\xd8\xff'),
-    '.jpeg': (('image/jpeg',), b'\xff\xd8\xff'),
+    '.jpg': (('image/jpeg', 'image/jpg'), b'\xff\xd8\xff'),
+    '.jpeg': (('image/jpeg', 'image/jpg'), b'\xff\xd8\xff'),
     '.txt': (('text/plain',), None),
 }
 
 
+def sanitize_filename(name):
+    """Keep a display-safe basename; never let a client choose a storage path."""
+    name = os.path.basename((name or '').replace('\\', '/'))
+    name = ''.join(
+        char for char in name
+        if char.isprintable() and char not in '\r\n\x00'
+    ).strip()
+    return (name or 'document')[:255]
+
+
 def detect_content_type(uploaded_file, extension):
-    declared = (uploaded_file.content_type or '').lower()
+    declared = (uploaded_file.content_type or '').split(';', 1)[0].strip().lower()
 
     accepted, _ = ALLOWED_UPLOADS[extension]
     if declared in accepted:
-        return declared
+        # Always store the canonical type, never a client-supplied alias.
+        return accepted[0]
 
     # Some browsers send a generic type for .txt; fall back to the extension's
     # canonical type after the signature check below.
@@ -49,6 +60,11 @@ class DocumentUploadForm(forms.ModelForm):
 
         if not uploaded_file:
             raise forms.ValidationError('Please select a file.')
+
+        uploaded_file.name = sanitize_filename(uploaded_file.name)
+
+        if uploaded_file.size == 0:
+            raise forms.ValidationError('The selected file is empty.')
 
         extension = os.path.splitext(uploaded_file.name)[1].lower()
         if extension not in ALLOWED_UPLOADS:
@@ -98,9 +114,24 @@ class ShareForm(forms.Form):
     def clean_username(self):
         username = self.cleaned_data['username'].strip()
 
-        try:
-            self.target_user = User.objects.get(username__iexact=username)
-        except User.DoesNotExist:
-            raise forms.ValidationError('No user with that username exists.')
+        # Prefer an exact match. Otherwise accept a single case-insensitive
+        # match, but never guess when two accounts (e.g. "Bob" and "bob")
+        # would make the target ambiguous.
+        exact = User.objects.filter(username=username).first()
+        if exact is not None:
+            self.target_user = exact
+            return exact.username
 
-        return self.target_user.username
+        matches = list(
+            User.objects.filter(username__iexact=username).order_by('id')[:2]
+        )
+        if not matches:
+            raise forms.ValidationError('No user with that username exists.')
+        if len(matches) > 1:
+            raise forms.ValidationError(
+                'More than one account matches that username. '
+                'Enter the exact username.'
+            )
+
+        self.target_user = matches[0]
+        return matches[0].username

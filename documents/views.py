@@ -7,6 +7,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import content_disposition_header
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from audit.models import AuditAction
@@ -60,6 +61,67 @@ def _streamed_response(request, document, disposition):
     )
     response['X-Content-Type-Options'] = 'nosniff'
     response['Cache-Control'] = 'private, no-store'
+    response['Pragma'] = 'no-cache'
+    response['Expires'] = '0'
+    return response
+
+
+def _image_preview_response(request, document):
+    try:
+        data = storage.download_bytes(document.storage_path)
+    except storage.StorageError:
+        return HttpResponse(
+            'The stored file could not be retrieved. Please try again.',
+            status=502,
+            content_type='text/plain',
+        )
+
+    try:
+        png = preview.render_image_png(
+            data, watermark=f'{request.user.username} - TrustVault'
+        )
+    except preview.PreviewError:
+        return HttpResponse(
+            'The image could not be previewed.',
+            status=502,
+            content_type='text/plain',
+        )
+
+    response = HttpResponse(png, content_type='image/png')
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['Cache-Control'] = 'private, no-store'
+    response['Pragma'] = 'no-cache'
+    response['Expires'] = '0'
+    return response
+
+
+def _text_preview_response(request, document):
+    try:
+        data = storage.download_bytes(document.storage_path)
+    except storage.StorageError:
+        return HttpResponse(
+            'The stored file could not be retrieved. Please try again.',
+            status=502,
+            content_type='text/plain',
+        )
+
+    text = data.decode('utf-8', errors='replace')
+    max_chars = 200_000
+    truncated = len(text) > max_chars
+    if truncated:
+        text = text[:max_chars]
+
+    response = render(
+        request,
+        'documents/text_preview.html',
+        {
+            'document': document,
+            'text': text,
+            'truncated': truncated,
+        },
+    )
+    response['Pragma'] = 'no-cache'
+    response['Expires'] = '0'
     return response
 
 
@@ -95,7 +157,7 @@ def _pdf_preview_response(request, document):
         page = 1
     page = min(max(page, 1), total)
 
-    return render(
+    response = render(
         request,
         'documents/preview.html',
         {
@@ -105,8 +167,12 @@ def _pdf_preview_response(request, document):
             'watermark': request.user.username,
         },
     )
+    response['Pragma'] = 'no-cache'
+    response['Expires'] = '0'
+    return response
 
 
+@never_cache
 @login_required
 def my_documents(request):
     documents = (
@@ -121,6 +187,7 @@ def my_documents(request):
     )
 
 
+@never_cache
 @login_required
 def shared_documents(request):
     shares = (
@@ -168,18 +235,24 @@ def upload_document(request):
                 document.content_type = content_type
                 document.file_size = uploaded_file.size
 
-                with transaction.atomic():
-                    document.save()
-                    record(
-                        action=AuditAction.UPLOAD,
-                        actor=request.user,
-                        document=document,
-                        metadata={
-                            'filename': document.original_filename,
-                            'size': document.file_size,
-                            'content_type': document.content_type,
-                        },
-                    )
+                try:
+                    with transaction.atomic():
+                        document.save()
+                        record(
+                            action=AuditAction.UPLOAD,
+                            actor=request.user,
+                            document=document,
+                            metadata={
+                                'filename': document.original_filename,
+                                'size': document.file_size,
+                                'content_type': document.content_type,
+                            },
+                        )
+                except Exception:
+                    # Do not leave an orphaned object in private storage when
+                    # the database/audit write fails.
+                    storage.delete_bytes(storage_path)
+                    raise
 
                 messages.success(
                     request, 'Your document was uploaded successfully.'
@@ -193,6 +266,7 @@ def upload_document(request):
     return render(request, 'documents/upload.html', {'form': form})
 
 
+@never_cache
 @login_required
 def document_detail(request, document_id):
     document = _get_active_document(document_id)
@@ -221,6 +295,7 @@ def document_detail(request, document_id):
     )
 
 
+@never_cache
 @login_required
 def view_document(request, document_id):
     document = _get_active_document(document_id)
@@ -233,8 +308,12 @@ def view_document(request, document_id):
         response = _streamed_response(request, document, 'inline')
     elif document.content_type == 'application/pdf':
         response = _pdf_preview_response(request, document)
+    elif document.content_type in ('image/png', 'image/jpeg'):
+        response = _image_preview_response(request, document)
+    elif document.content_type == 'text/plain':
+        response = _text_preview_response(request, document)
     else:
-        response = _streamed_response(request, document, 'inline')
+        raise Http404
 
     if response.status_code == 200:
         record(
@@ -246,6 +325,7 @@ def view_document(request, document_id):
     return response
 
 
+@never_cache
 @login_required
 def preview_page(request, document_id, page_number):
     document = _get_active_document(document_id)
@@ -278,9 +358,12 @@ def preview_page(request, document_id, page_number):
     response = HttpResponse(png, content_type='image/png')
     response['X-Content-Type-Options'] = 'nosniff'
     response['Cache-Control'] = 'private, no-store'
+    response['Pragma'] = 'no-cache'
+    response['Expires'] = '0'
     return response
 
 
+@never_cache
 @login_required
 def download_document(request, document_id):
     document = _get_active_document(document_id)
@@ -360,7 +443,12 @@ def revoke_document(request, document_id):
         _log_denied(request, document, 'revoke')
         raise Http404
 
-    user_id = request.POST.get('user_id')
+    try:
+        user_id = int(request.POST.get('user_id', ''))
+    except (TypeError, ValueError):
+        messages.error(request, 'Invalid user selected.')
+        return redirect('document_detail', document_id=document.id)
+
     share = (
         DocumentShare.objects
         .filter(document=document, user_id=user_id)
@@ -400,8 +488,6 @@ def delete_document(request, document_id):
         _log_denied(request, document, 'delete')
         raise Http404
 
-    storage.delete_bytes(document.storage_path)
-
     with transaction.atomic():
         document.shares.all().delete()
         document.is_deleted = True
@@ -416,6 +502,11 @@ def delete_document(request, document_id):
             document=document,
             metadata={'filename': document.original_filename},
         )
+
+    # Best effort, after the database commit: the document is already
+    # unreachable, so a storage hiccup cannot leave a live row pointing at a
+    # missing object.
+    storage.delete_bytes(document.storage_path)
 
     messages.success(request, 'Document deleted.')
     return redirect('my_documents')

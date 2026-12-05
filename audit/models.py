@@ -21,6 +21,34 @@ class AuditAction(models.TextChoices):
     ACCESS_DENIED = 'access_denied', 'Access denied'
 
 
+class AuditLogQuerySet(models.QuerySet):
+    """Block bulk mutations that would bypass the hash-chain guards."""
+
+    def _blocked(self, *args, **kwargs):
+        raise ValueError(
+            'Audit entries are append-only; use audit.services.record().'
+        )
+
+    def create(self, **kwargs):
+        self._blocked()
+
+    def update(self, **kwargs):
+        self._blocked()
+
+    def delete(self):
+        self._blocked()
+
+    def bulk_create(self, objs, *args, **kwargs):
+        self._blocked()
+
+    def bulk_update(self, objs, fields, *args, **kwargs):
+        self._blocked()
+
+
+class AuditLogManager(models.Manager.from_queryset(AuditLogQuerySet)):
+    pass
+
+
 class AuditLog(models.Model):
     """Append-only, tamper-evident audit entry.
 
@@ -34,9 +62,11 @@ class AuditLog(models.Model):
 
     timestamp = models.DateTimeField(default=timezone.now, db_index=True)
 
+    # PROTECT keeps a deleted account from mutating the hashed actor_id (which
+    # would silently break the chain). Accounts with history are retained.
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name='audit_entries',
@@ -62,7 +92,7 @@ class AuditLog(models.Model):
 
     target_user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name='audit_entries_about',
@@ -73,6 +103,8 @@ class AuditLog(models.Model):
 
     prev_hash = models.CharField(max_length=64)
     entry_hash = models.CharField(max_length=64, unique=True)
+
+    objects = AuditLogManager()
 
     class Meta:
         ordering = ['id']

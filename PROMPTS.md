@@ -178,3 +178,67 @@ create duplicate or misleading entries.
 I encoded these as the `test_full_lifecycle_has_exactly_one_entry_per_action`
 test and the denied-access test, rather than trusting the prose.
 **Commit:** [`bddea26`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/bddea26) — *test(audit): exactly-one-entry lifecycle assertions (same suite commit as above)*
+
+---
+
+## 2026-12-05 — View-only PDF preview vs the browser's save button
+
+**Asked:** A user shared with **view** still saved the PDF through the browser's
+own PDF viewer download button, even though `/download/` returned 404. Restrict
+it as far as possible.
+
+**Produced:** `documents/preview.py` rasterises each PDF page to a PNG with
+`pypdfium2`, burns in a watermark of the viewer's username, and `view_document`
+serves that preview HTML to view-only users instead of the original file. A new
+`preview_page` endpoint serves only rendered page images. Download-capable users
+still receive the original PDF.
+
+**What was wrong / what I changed:** the first implementation only protected the
+download endpoint; the inline PDF still exposed the browser viewer's save action.
+I changed the view-only path to never send the raw bytes at all. I pinned
+`pypdfium2` and `Pillow` (checking that Linux wheels exist for Python 3.14) and
+documented the honest residual risk: a viewer can still screenshot the rendered
+page, but cannot obtain the original PDF.
+
+**Commit:** [`5521ee3`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/5521ee3) — *feat(preview): rasterise view-only PDFs to block browser downloads*
+
+---
+
+## 2026-12-05 — Pre-submission adversarial review
+
+**Asked:** "Make sure everything matches G1–G5 and withstands every possible
+attack from reviewers."
+
+**What the review found:**
+
+1. The Django admin was writable for `Document` and `DocumentShare`. A staff user
+   could create a share or hard-delete a document there without an audit entry,
+   bypassing G4/G5. Both admin classes (and the share inline) are now read-only.
+2. `AuditLog.actor` and `target_user` used `SET_NULL`. Deleting a user would
+   rewrite hashed ids and silently break the chain. They now use `PROTECT`.
+3. `AuditLog` only blocked instance `save()`/`delete()`; `QuerySet.update()` and
+   `delete()` still worked. A custom manager/queryset now blocks `create`,
+   `update`, `delete`, `bulk_create` and `bulk_update`, so `record()` is the only
+   append path. The tamper tests now use raw SQL to simulate a database edit.
+4. `ShareForm` used `User.objects.get(username__iexact=...)`. Two accounts
+   differing only in case would raise `MultipleObjectsReturned` (HTTP 500). It
+   now prefers an exact match and rejects an ambiguous case-insensitive match.
+5. `revoke_document` passed a raw POST `user_id` into the ORM; a non-integer
+   produced a 500. It is validated now.
+6. View-only images and text were still served as the original files. Images are
+   now re-rendered with a watermark and text is escaped into an HTML preview, so
+   view-only users no longer receive original bytes.
+7. A malicious PDF could declare an enormous page and exhaust memory during
+   rasterisation. Rendering now caps the longest edge and pixel count; image
+   previews cap decompression size.
+8. There was no login rate limiting. A cache-backed IP/username throttle now
+   returns 429 after 10 failures in 5 minutes (configurable).
+9. Uploaded filenames were displayed raw and delete removed storage before the
+   database commit. Filenames are sanitised; delete now commits first and removes
+   storage afterwards. Failed DB writes clean up the uploaded object.
+10. Login ignored `next`; it now honours only same-host redirects.
+
+**Result:** full suite grew from 54 to **71 tests**, all passing. See
+`test_hardening.py` for the new adversarial cases.
+
+**Commit:** pending — staged with the caching/bfcache fix.

@@ -10,15 +10,18 @@
 
         <form method="post">
             {% csrf_token %}
+            {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
             <p>
                 <label for="username">Username</label>
                 <input id="username" type="text" name="username"
-                       placeholder="Enter username" required autofocus>
+                       placeholder="Enter username" required autofocus
+                       autocomplete="username">
             </p>
             <p>
                 <label for="password">Password</label>
                 <input id="password" type="password" name="password"
-                       placeholder="Enter password" required>
+                       placeholder="Enter password" required
+                       autocomplete="current-password">
             </p>
             <button type="submit" class="btn" style="width:100%;">Login</button>
         </form>

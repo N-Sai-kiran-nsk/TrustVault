@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import render
+from django.views.decorators.cache import never_cache
 
 from documents.models import Document
 
@@ -11,6 +12,7 @@ from .models import AuditAction, AuditLog
 from .services import verify_chain
 
 
+@never_cache
 @login_required
 def audit_logs(request):
     entries = (

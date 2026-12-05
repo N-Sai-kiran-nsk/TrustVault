@@ -23,6 +23,10 @@ def env_list(name):
 
 DEBUG = env_bool('DJANGO_DEBUG', True)
 
+# Fail closed if DEBUG is accidentally left on for a Render deployment.
+if os.getenv('RENDER', '').strip().lower() in ('1', 'true', 'yes') and DEBUG:
+    raise RuntimeError('DJANGO_DEBUG must be False on Render.')
+
 SECRET_KEY = os.getenv('DJANGO_SECRET_KEY')
 if not SECRET_KEY:
     if DEBUG:
@@ -156,6 +160,12 @@ EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'login'
+
+# Login throttling (cache-backed; use a shared cache in multi-instance prod).
+LOGIN_THROTTLE_WINDOW = int(os.getenv('LOGIN_THROTTLE_WINDOW', '300'))
+LOGIN_THROTTLE_MAX_ATTEMPTS = int(
+    os.getenv('LOGIN_THROTTLE_MAX_ATTEMPTS', '10')
+)
 
 
 # Upload limits (defence in depth; forms also enforce 10 MB)

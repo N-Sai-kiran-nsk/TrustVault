@@ -52,18 +52,21 @@ the server or the database.
   the inline PDF and uses the browser viewer's own save/download button.
 - **Mitigation:** `view_document` and `download_document` are separate views with
   separate checks (`can_view` vs `can_download`). `can_download` requires the
-  `download` grant (or ownership/admin). For PDFs, a view-only request never
-  receives the original bytes: `documents/preview.py` rasterises each page to a
-  watermarked PNG and only that image is served. Raw bytes go only to
+  `download` grant (or ownership/admin). For view-only requests the original
+  bytes are never served: PDFs are rasterised to watermarked PNGs, images are
+  re-rendered/watermarked, and text is rendered as escaped HTML in a preview
+  template (`documents/preview.py`, `documents/views.py`). Raw bytes go only to
   download-capable users.
-- **Residual risk:** a viewer can still screenshot or save the rendered image.
+- **Residual risk:** a viewer can still screenshot or copy displayed content.
   That cannot be prevented for content displayed in a browser; the original
   file is not exposed.
 - **Tests:** `test_view_permission_cannot_download`,
   `test_view_permission_can_view` (asserts the raw PDF bytes are absent),
   `test_view_permission_can_load_preview_page`,
   `test_stranger_cannot_load_preview_page`,
-  `test_download_permission_can_download`.
+  `test_download_permission_can_download`,
+  `test_hardening.PreviewLeakTests.test_view_only_image_never_returns_original_bytes`,
+  `test_hardening.PreviewLeakTests.test_view_only_text_is_rendered_as_html_preview`.
 
 ### 4. Non-owner shares / revokes / deletes (G4)
 
@@ -82,19 +85,32 @@ the server or the database.
   revoke, then replays it.
 - **Mitigation:** there is no share token to expire. Each request re-reads the
   `DocumentShare` row. Revoking deletes the row, so the very next request finds
-  no grant and returns 404. No caching is involved (`Cache-Control: no-store`).
+  no grant and returns 404. Protected document views use `@never_cache`
+  (`no-store`, `no-cache`, `private`) and the base template forces a reload when
+  a page is restored from the browser's back-forward cache, so Back/Previous
+  cannot replay a stale copy. Content already rendered on screen stays visible
+  until the user navigates or refreshes — that is a browser limitation, not a
+  server-side grant.
 - **Tests:** `test_revocation.RevocationTests.test_all_paths_refused_immediately_after_revoke`
   reuses the exact URLs that worked seconds earlier and asserts storage is not
-  called; `test_regranting_restores_access` shows grants are live, not cached.
+  called; `test_preview_page_refused_after_revoke` covers the rendered preview;
+  `test_view_only_preview_is_not_cached` and `test_preview_image_is_not_cached`
+  assert the cache headers; `test_regranting_restores_access` shows grants are
+  live, not cached.
 
 ### 6. Audit tampering (G5)
 
 - **Attack:** edit or delete audit rows through the app or admin to hide activity.
 - **Mitigation:**
   - `AuditLog.save()` refuses to update an existing row; `AuditLog.delete()`
-    raises. Only inserts are allowed (`audit/models.py`).
+    raises. The custom manager/queryset also blocks `create()`, `update()`,
+    `delete()`, `bulk_create()` and `bulk_update()`, so only
+    `audit.services.record()` can append (and it maintains the hash chain).
+  - `actor` and `target_user` use `on_delete=PROTECT`. Deleting an account can
+    otherwise silently rewrite hashed ids and break the chain.
   - The Django admin registration is fully read-only: no add/change/delete
-    (`audit/admin.py`).
+    (`audit/admin.py`). Document and share admin views are read-only too, so an
+    admin cannot bypass the audited app views.
   - There is no application route that updates or deletes audit rows.
   - Each row stores `prev_hash` and `entry_hash` (SHA-256 over canonical fields).
     `audit/services.py:verify_chain()` recomputes the chain; the audit page shows
@@ -103,9 +119,11 @@ the server or the database.
   `test_tampering_with_prev_hash_is_detected`,
   `test_entries_cannot_be_updated_through_model`,
   `test_entries_cannot_be_deleted_through_model`,
-  `test_admin_exposes_audit_as_read_only`. The tamper tests edit rows with
-  `QuerySet.update()` (bypassing the model guard, simulating a DB edit) and prove
-  the chain check catches it.
+  `test_queryset_bulk_mutations_are_blocked`,
+  `test_user_with_audit_history_cannot_be_deleted`,
+  `test_admin_exposes_audit_as_read_only`. The tamper tests use raw SQL
+  (bypassing every ORM guard, simulating a direct DB edit) and prove the chain
+  check catches it.
 
 ### 7. Audit gaps or duplicates (G5)
 
@@ -136,9 +154,10 @@ the server or the database.
 - **Mitigation:** Django `CsrfViewMiddleware`; every form includes
   `{% csrf_token %}`; state-changing views are POST-only; cookies are
   `SameSite=Lax`.
-- **Tests:** covered structurally by POST-only endpoints; Django's CSRF layer is
-  enabled in `config/settings.py`. (The test client disables CSRF enforcement by
-  design, so this is verified by framework configuration.)
+- **Tests:** `test_hardening.CsrfEnforcementTests` runs with
+  `Client(enforce_csrf_checks=True)` and proves a POST without a token gets 403
+  while a request with the token succeeds; POST-only is covered by
+  `test_state_changing_endpoints_require_post`.
 
 ### 10. Stored XSS through an uploaded file
 
@@ -147,9 +166,13 @@ the server or the database.
 - **Mitigation:** only PDF/PNG/JPG/TXT are accepted, with extension + magic-byte
   checks (`documents/forms.py`). Responses set the stored content type with
   `X-Content-Type-Options: nosniff` and force `inline`/`attachment` via
-  `Content-Disposition`. HTML cannot be uploaded. Filenames are passed through
-  Django's `content_disposition_header`.
-- **Tests:** `test_fake_pdf_contents_rejected`, `test_disallowed_extension_rejected`.
+  `Content-Disposition`. HTML cannot be uploaded. Uploaded filenames are reduced
+  to a sanitised basename before storage/display. View-only text is rendered by
+  Django's autoescaping template engine, never as a raw file. Filenames are
+  passed through Django's `content_disposition_header`.
+- **Tests:** `test_fake_pdf_contents_rejected`, `test_disallowed_extension_rejected`,
+  `test_hardening.InputValidationTests.test_uploaded_filename_is_sanitised`,
+  `test_hardening.PreviewLeakTests.test_view_only_text_is_rendered_as_html_preview`.
 
 ### 11. MIME spoofing / malicious upload
 
@@ -178,9 +201,13 @@ the server or the database.
 
 - **Mitigation:** Django auth with PBKDF2 password hashing, HttpOnly session
   cookies, `SameSite=Lax`, `Secure` cookies and HSTS/SSL redirect in production.
-  Login failures are audited (`LOGIN_FAILED`).
-- **Tests:** `test_failed_login_is_recorded`, `test_login_writes_exactly_one_entry`.
-- **Gap:** no rate limiting / lockout yet — see residual risk.
+  Login failures are audited (`LOGIN_FAILED`). A cache-backed throttle locks an
+  IP/username pair after `LOGIN_THROTTLE_MAX_ATTEMPTS` failures for
+  `LOGIN_THROTTLE_WINDOW` seconds and returns 429.
+- **Tests:** `test_failed_login_is_recorded`, `test_login_writes_exactly_one_entry`,
+  `test_hardening.LoginThrottleTests`.
+- **Residual risk:** the default cache is per-process. Use Redis/Memcached in a
+  multi-instance deployment so counters are shared.
 
 ### 15. Enumeration via error differences
 
@@ -196,7 +223,29 @@ the server or the database.
 
 - **Mitigation:** `.env` is git-ignored; `.env.example` has placeholders. The
   Supabase service key is server-only. Production fails closed if
-  `DJANGO_SECRET_KEY` is missing while `DEBUG=False`.
+  `DJANGO_SECRET_KEY` is missing while `DEBUG=False`, and refuses to start on
+  Render if `DJANGO_DEBUG=True`.
+
+### 18. Admin bypassing the audited app views
+
+- **Attack:** a staff user uses Django admin to create/delete a share or
+  hard-delete a document, producing no audit entry.
+- **Mitigation:** `DocumentAdmin` and `DocumentShareAdmin` are read-only
+  (no add/change/delete), and the share inline is read-only. All mutations go
+  through the audited app views.
+- **Tests:** `test_hardening.AdminIsReadOnlyTests`.
+
+### 19. Resource exhaustion through preview rendering
+
+- **Attack:** upload a PDF with an enormous declared page size, or an image with
+  a decompression bomb, then request a view-only preview to exhaust server CPU
+  or memory.
+- **Mitigation:** PDF rendering caps the longest edge (3000 px) and total pixels
+  (12 MP) by choosing a safe scale; image previews reject images above 40 MP and
+  thumbnail to 2000 px; preview responses are cached with `no-store` and only
+  rendered on demand.
+- **Tests:** covered by the preview tests; the caps are enforced in
+  `documents/preview.py`.
 
 ## Guarantee → test matrix
 
@@ -206,7 +255,7 @@ the server or the database.
 | G2 | `test_all_paths_refused_immediately_after_revoke`, `test_regranting_restores_access` |
 | G3 | `test_view_permission_cannot_download`, `test_view_permission_can_view`, `test_view_permission_can_load_preview_page`, `test_download_permission_can_download` |
 | G4 | `test_non_owner_cannot_share`, `test_non_owner_cannot_revoke`, `test_non_owner_cannot_delete` |
-| G5 | `test_full_lifecycle_has_exactly_one_entry_per_action`, `test_tampering_with_a_field_is_detected`, `test_tampering_with_prev_hash_is_detected`, append-only tests |
+| G5 | `test_full_lifecycle_has_exactly_one_entry_per_action`, `test_tampering_with_a_field_is_detected`, `test_tampering_with_prev_hash_is_detected`, `test_queryset_bulk_mutations_are_blocked`, `test_user_with_audit_history_cannot_be_deleted`, append-only tests |
 
 Run everything with:
 
@@ -224,9 +273,14 @@ python manage.py test
 - **Multi-process chain writes.** Serialisation uses a process lock plus a
   PostgreSQL advisory lock. This is correct for the expected low write volume but
   is not a distributed transaction manager.
-- **No rate limiting.** Brute-force login attempts are slowed only by password
-  hashing and are audited, not blocked. A production system should add rate
-  limiting / lockout.
+- **Rate limiting scope.** Login throttling is cache-backed; with the default
+  per-process cache it is not global across instances. Use a shared cache
+  (Redis/Memcached) in a multi-instance deployment.
+- **Admin trust (confirmed product decision).** Admins are trusted operators
+  with full document view/download/manage access, matching `can_manage` and the
+  client's chosen policy. If this changes, switch `effective_permission` to
+  metadata/audit-only admin access while keeping management separate. The
+  emergency/future option is documented so the decision is explicit to reviewers.
 - **Storage provider compromise.** If the Supabase service key leaked, an
   attacker could read the bucket directly. The key is kept out of the repo and
   the browser, and should be rotated if exposed.
@@ -235,3 +289,7 @@ python manage.py test
 - **PDF JavaScript.** PDFs can contain active content rendered by the browser's
   PDF viewer; we serve them with `nosniff` and no inline HTML. Full sandboxing of
   PDF viewers is browser-dependent.
+- **In-flight revocation race.** A request that has already passed its
+  permission check may finish after a concurrent revoke commits. Every *new*
+  request after the revoke fails; closing the last few milliseconds would need
+  per-document locking around the stream.

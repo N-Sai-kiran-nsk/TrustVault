@@ -103,6 +103,37 @@ class AccessControlTests(TestCase):
         self.assertEqual(response.status_code, 404)
         download.assert_not_called()
 
+    @patch('documents.preview.page_count', return_value=1)
+    @patch('documents.storage.download_bytes', return_value=b'%PDF-1.4 ok')
+    def test_view_only_preview_is_not_cached(self, download, page_count):
+        grant(self.document, self.viewer, DocumentShare.Permission.VIEW)
+        self.client.force_login(self.viewer)
+
+        response = self.client.get(
+            reverse('view_document', args=[self.document.id])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('no-store', response['Cache-Control'])
+        self.assertIn('no-cache', response['Cache-Control'])
+        self.assertEqual(response['Pragma'], 'no-cache')
+
+    @patch(
+        'documents.preview.render_page_png',
+        return_value=b'\x89PNG\r\n\x1a\npreview',
+    )
+    @patch('documents.storage.download_bytes', return_value=b'%PDF-1.4 ok')
+    def test_preview_image_is_not_cached(self, download, render):
+        grant(self.document, self.viewer, DocumentShare.Permission.VIEW)
+        self.client.force_login(self.viewer)
+
+        response = self.client.get(
+            reverse('preview_page', args=[self.document.id, 1])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('no-store', response['Cache-Control'])
+        self.assertIn('no-cache', response['Cache-Control'])
+        self.assertEqual(response['Pragma'], 'no-cache')
+
     @patch('documents.storage.download_bytes', return_value=b'%PDF-1.4 ok')
     def test_view_permission_cannot_download(self, download):
         grant(self.document, self.viewer, DocumentShare.Permission.VIEW)

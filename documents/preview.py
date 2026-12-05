@@ -6,11 +6,16 @@ each page to a PNG and watermark it with the viewer's identity.
 """
 
 import io
+import math
 
 import pypdfium2 as pdfium
 from PIL import Image, ImageDraw, ImageFont
 
 RENDER_SCALE = 2.0
+MAX_RENDER_LONG_EDGE = 3000
+MAX_RENDER_PIXELS = 12_000_000
+MAX_IMAGE_PIXELS = 40_000_000
+MAX_IMAGE_LONG_EDGE = 2000
 
 
 class PreviewError(Exception):
@@ -69,7 +74,23 @@ def render_page_png(data, index, watermark=None):
             raise PreviewError('Page out of range.')
 
         page = pdf[index]
-        bitmap = page.render(scale=RENDER_SCALE)
+        width, height = page.get_size()
+        if width <= 0 or height <= 0:
+            raise PreviewError('Page has invalid dimensions.')
+
+        # A malicious PDF can declare an enormous page. Cap both the longest
+        # edge and total pixel count so a view-only preview cannot exhaust
+        # server memory.
+        scale = RENDER_SCALE
+        scale = min(scale, MAX_RENDER_LONG_EDGE / max(width, height))
+        scale = min(
+            scale,
+            math.sqrt(MAX_RENDER_PIXELS / (width * height)),
+        )
+        if scale <= 0:
+            raise PreviewError('Page is too large to preview.')
+
+        bitmap = page.render(scale=scale)
         image = bitmap.to_pil().convert('RGBA')
 
         if watermark:
@@ -84,3 +105,28 @@ def render_page_png(data, index, watermark=None):
         raise PreviewError('Could not render the PDF page.') from exc
     finally:
         pdf.close()
+
+
+def render_image_png(data, watermark=None):
+    """Return a watermarked, size-capped PNG for a view-only image."""
+    try:
+        image = Image.open(io.BytesIO(data))
+        if image.width * image.height > MAX_IMAGE_PIXELS:
+            raise PreviewError('Image is too large to preview.')
+        image.load()
+        image = image.convert('RGBA')
+        image.thumbnail(
+            (MAX_IMAGE_LONG_EDGE, MAX_IMAGE_LONG_EDGE),
+            Image.LANCZOS,
+        )
+
+        if watermark:
+            image = _watermark(image, watermark)
+
+        buffer = io.BytesIO()
+        image.convert('RGB').save(buffer, format='PNG', optimize=True)
+        return buffer.getvalue()
+    except PreviewError:
+        raise
+    except Exception as exc:  # pragma: no cover - provider specific
+        raise PreviewError('Could not render the image.') from exc

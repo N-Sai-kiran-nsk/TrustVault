@@ -85,6 +85,23 @@ class RevocationTests(TestCase):
             200,
         )
 
+    @patch('documents.storage.download_bytes', return_value=b'%PDF-1.4 data')
+    def test_preview_page_refused_after_revoke(self, download):
+        grant(self.document, self.user, DocumentShare.Permission.VIEW)
+        preview_url = reverse(
+            'preview_page', args=[self.document.id, 1]
+        )
+
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse('revoke_document', args=[self.document.id]),
+            {'user_id': self.user.id},
+        )
+
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(preview_url).status_code, 404)
+        download.assert_not_called()
+
     def test_revoke_nonexistent_share_is_safe(self):
         self.client.force_login(self.owner)
         response = self.client.post(
