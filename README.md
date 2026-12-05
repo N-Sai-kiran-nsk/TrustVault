@@ -62,7 +62,7 @@ The tests that prove each guarantee are listed in [`THREATS.md`](THREATS.md).
 ## Local setup
 
 ```bash
-git clone <your-private-repo-url>
+git clone https://github.com/N-Sai-kiran-nsk/TrustVault
 cd TrustVault
 
 python -m venv venv
