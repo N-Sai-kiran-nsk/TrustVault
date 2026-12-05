@@ -241,4 +241,4 @@ attack from reviewers."
 **Result:** full suite grew from 54 to **71 tests**, all passing. See
 `test_hardening.py` for the new adversarial cases.
 
-**Commit:** pending — staged with the caching/bfcache fix.
+**Commit:** [`a5244ef`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/a5244ef) — *fix(security): pre-submission hardening*
