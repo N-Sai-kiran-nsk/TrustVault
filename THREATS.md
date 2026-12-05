@@ -48,12 +48,22 @@ the server or the database.
 
 ### 3. Permission escalation: view user downloads (G3)
 
-- **Attack:** a user shared with **view** calls the download endpoint.
+- **Attack:** a user shared with **view** calls the download endpoint, or opens
+  the inline PDF and uses the browser viewer's own save/download button.
 - **Mitigation:** `view_document` and `download_document` are separate views with
   separate checks (`can_view` vs `can_download`). `can_download` requires the
-  `download` grant (or ownership/admin).
+  `download` grant (or ownership/admin). For PDFs, a view-only request never
+  receives the original bytes: `documents/preview.py` rasterises each page to a
+  watermarked PNG and only that image is served. Raw bytes go only to
+  download-capable users.
+- **Residual risk:** a viewer can still screenshot or save the rendered image.
+  That cannot be prevented for content displayed in a browser; the original
+  file is not exposed.
 - **Tests:** `test_view_permission_cannot_download`,
-  `test_view_permission_can_view`, `test_download_permission_can_download`.
+  `test_view_permission_can_view` (asserts the raw PDF bytes are absent),
+  `test_view_permission_can_load_preview_page`,
+  `test_stranger_cannot_load_preview_page`,
+  `test_download_permission_can_download`.
 
 ### 4. Non-owner shares / revokes / deletes (G4)
 
@@ -192,9 +202,9 @@ the server or the database.
 
 | Guarantee | Primary tests |
 | --- | --- |
-| G1 | `test_stranger_cannot_view`, `test_stranger_cannot_download`, `test_unknown_uuid_is_rejected`, `test_uploaded_document_is_private_by_default` |
+| G1 | `test_stranger_cannot_view`, `test_stranger_cannot_download`, `test_stranger_cannot_load_preview_page`, `test_unknown_uuid_is_rejected`, `test_uploaded_document_is_private_by_default` |
 | G2 | `test_all_paths_refused_immediately_after_revoke`, `test_regranting_restores_access` |
-| G3 | `test_view_permission_cannot_download`, `test_download_permission_can_download` |
+| G3 | `test_view_permission_cannot_download`, `test_view_permission_can_view`, `test_view_permission_can_load_preview_page`, `test_download_permission_can_download` |
 | G4 | `test_non_owner_cannot_share`, `test_non_owner_cannot_revoke`, `test_non_owner_cannot_delete` |
 | G5 | `test_full_lifecycle_has_exactly_one_entry_per_action`, `test_tampering_with_a_field_is_detected`, `test_tampering_with_prev_hash_is_detected`, append-only tests |
 

@@ -63,8 +63,9 @@ class RevocationTests(TestCase):
         # Authorisation must fail before the file is ever fetched.
         download.assert_not_called()
 
+    @patch('documents.preview.page_count', return_value=1)
     @patch('documents.storage.download_bytes', return_value=b'%PDF-1.4 data')
-    def test_regranting_restores_access(self, download):
+    def test_regranting_restores_access(self, download, page_count):
         grant(self.document, self.user, DocumentShare.Permission.VIEW)
         self.client.force_login(self.owner)
         self.client.post(

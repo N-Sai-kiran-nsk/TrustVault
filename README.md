@@ -6,7 +6,7 @@ every security-relevant action is recorded in a tamper-evident audit trail.
 
 Built for the **Snovasys Fresher Hiring Challenge 2026**.
 
-- **Live app:** _add your Render URL here_
+- **Live app:** https://trustvault-4vww.onrender.com/
 - **Repository:** [N-Sai-kiran-nsk/TrustVault](https://github.com/N-Sai-kiran-nsk/TrustVault) _(keep private until the deadline)_
 - **Design notes:** [`THREATS.md`](THREATS.md) · **AI log:** [`PROMPTS.md`](PROMPTS.md)
 
@@ -21,6 +21,9 @@ Built for the **Snovasys Fresher Hiring Challenge 2026**.
 3. **Share** – the owner grants a specific user **view** or **download** access.
 4. **Access** – a user can open (`view`) or download a document only at the level
    granted and only while the grant exists. Every decision is made on the server.
+   View-only recipients of a PDF never receive the original file: pages are
+   rasterised server-side to watermarked PNGs, so the browser's PDF viewer does
+   not expose a download/save action for the original document.
 5. **Revoke** – the owner removes a grant. Every previously working URL fails on
    the very next request.
 6. **Audit** – upload, share, revoke, view, download, login (and denied attempts)
@@ -35,7 +38,7 @@ Built for the **Snovasys Fresher Hiring Challenge 2026**.
 | --- | --- |
 | **G1** No unauthorised access | `documents/permissions.py` is called by every document view. Unauthorised requests return **404** (no existence leak) *before* any file is fetched. Random/UUID guessing cannot bypass it. |
 | **G2** Revoke is immediate | Permissions are read from the database on **every** request. There are no standalone share URLs or cached grants. Deleting the `DocumentShare` row is the revoke. |
-| **G3** Permission levels enforced | Separate `view_document` and `download_document` endpoints, each with its own server-side check. A view-only user gets 404 on download. |
+| **G3** Permission levels enforced | Separate `view_document` and `download_document` endpoints, each with its own server-side check. A view-only user gets 404 on download; view-only PDFs are rasterised to watermarked PNGs (`documents/preview.py`), so the raw PDF is never sent to them. |
 | **G4** Owner-only control | `can_manage()` gates share / revoke / delete. Naming someone else's document id is refused (404). Admins are also allowed. |
 | **G5** Tamper-evident audit | `audit/models.py` + `audit/services.py` implement a SHA-256 hash chain. ORM updates/deletes are blocked; the admin is read-only; `verify_chain()` detects edits. |
 
@@ -168,15 +171,20 @@ TrustVault/
 Authorisation is a single function (`effective_permission`) consulted on every
 document request; the UI only reflects it. Files never leave the private bucket
 except through `view_document` / `download_document`, which check the database
-first and stream the bytes as `inline` or `attachment` with `nosniff` and
-`Cache-Control: no-store`. Revocation deletes the grant row, so it is effective
-immediately with no token to expire. The audit log is append-only at the model
-and admin layers and hash-chained, so any edit to history is detectable.
+first. Download-capable users receive the original streamed `inline` or
+`attachment` with `nosniff` and `Cache-Control: no-store`; view-only recipients
+of a PDF instead get a server-rendered, watermarked page image. Revocation
+deletes the grant row, so it is effective immediately with no token to expire.
+The audit log is append-only at the model and admin layers and hash-chained, so
+any edit to history is detectable.
 
 ## Known limitations / not finished
 
 - Hash chaining makes tampering **detectable**, not impossible for someone with
   direct database access. See the honest discussion in `THREATS.md`.
+- A view-only user can still screenshot or save the rendered page image they are
+  shown — any content displayed on screen can be captured. Rasterising prevents
+  downloading the original PDF, not capturing displayed pixels.
 - Audit-chain writes are serialised with a process lock plus a PostgreSQL
   advisory lock; this is sufficient for the expected load but is not a
   distributed transaction manager.

@@ -9,6 +9,11 @@ urlpatterns = [
     path('<uuid:document_id>/', views.document_detail, name='document_detail'),
     path('<uuid:document_id>/view/', views.view_document, name='view_document'),
     path(
+        '<uuid:document_id>/preview/<int:page_number>/',
+        views.preview_page,
+        name='preview_page',
+    ),
+    path(
         '<uuid:document_id>/download/',
         views.download_document,
         name='download_document',

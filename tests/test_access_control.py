@@ -61,8 +61,9 @@ class AccessControlTests(TestCase):
         self.assertIn(reverse('login'), response['Location'])
 
     # -- G3: permission levels are enforced -------------------------------
+    @patch('documents.preview.page_count', return_value=1)
     @patch('documents.storage.download_bytes', return_value=b'%PDF-1.4 ok')
-    def test_view_permission_can_view(self, download):
+    def test_view_permission_can_view(self, download, page_count):
         grant(self.document, self.viewer, DocumentShare.Permission.VIEW)
         self.client.force_login(self.viewer)
 
@@ -70,8 +71,37 @@ class AccessControlTests(TestCase):
             reverse('view_document', args=[self.document.id])
         )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.content, b'%PDF-1.4 ok')
+        self.assertContains(response, 'View-only preview')
+        self.assertNotIn(b'%PDF-1.4 ok', response.content)
         download.assert_called_once()
+
+    @patch(
+        'documents.preview.render_page_png',
+        return_value=b'\x89PNG\r\n\x1a\npreview',
+    )
+    @patch('documents.storage.download_bytes', return_value=b'%PDF-1.4 ok')
+    def test_view_permission_can_load_preview_page(self, download, render):
+        grant(self.document, self.viewer, DocumentShare.Permission.VIEW)
+        self.client.force_login(self.viewer)
+
+        response = self.client.get(
+            reverse('preview_page', args=[self.document.id, 1])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'image/png')
+        self.assertNotIn(b'%PDF-1.4 ok', response.content)
+        download.assert_called_once()
+        render.assert_called_once()
+
+    @patch('documents.storage.download_bytes', return_value=b'%PDF-1.4 ok')
+    def test_stranger_cannot_load_preview_page(self, download):
+        self.client.force_login(self.stranger)
+
+        response = self.client.get(
+            reverse('preview_page', args=[self.document.id, 1])
+        )
+        self.assertEqual(response.status_code, 404)
+        download.assert_not_called()
 
     @patch('documents.storage.download_bytes', return_value=b'%PDF-1.4 ok')
     def test_view_permission_cannot_download(self, download):

@@ -12,7 +12,7 @@ from django.views.decorators.http import require_POST
 from audit.models import AuditAction
 from audit.services import record
 
-from . import storage
+from . import preview, storage
 from .forms import DocumentUploadForm, ShareForm
 from .models import Document, DocumentShare
 from .permissions import (
@@ -61,6 +61,50 @@ def _streamed_response(request, document, disposition):
     response['X-Content-Type-Options'] = 'nosniff'
     response['Cache-Control'] = 'private, no-store'
     return response
+
+
+def _pdf_preview_response(request, document):
+    try:
+        data = storage.download_bytes(document.storage_path)
+    except storage.StorageError:
+        return HttpResponse(
+            'The stored file could not be retrieved. Please try again.',
+            status=502,
+            content_type='text/plain',
+        )
+
+    try:
+        total = preview.page_count(data)
+    except preview.PreviewError:
+        return HttpResponse(
+            'The PDF could not be previewed.',
+            status=502,
+            content_type='text/plain',
+        )
+
+    if total < 1:
+        return HttpResponse(
+            'The PDF has no pages.',
+            status=502,
+            content_type='text/plain',
+        )
+
+    try:
+        page = int(request.GET.get('page', '1'))
+    except (TypeError, ValueError):
+        page = 1
+    page = min(max(page, 1), total)
+
+    return render(
+        request,
+        'documents/preview.html',
+        {
+            'document': document,
+            'page': page,
+            'page_count': total,
+            'watermark': request.user.username,
+        },
+    )
 
 
 @login_required
@@ -185,7 +229,13 @@ def view_document(request, document_id):
         _log_denied(request, document, 'view')
         raise Http404
 
-    response = _streamed_response(request, document, 'inline')
+    if can_download(request.user, document):
+        response = _streamed_response(request, document, 'inline')
+    elif document.content_type == 'application/pdf':
+        response = _pdf_preview_response(request, document)
+    else:
+        response = _streamed_response(request, document, 'inline')
+
     if response.status_code == 200:
         record(
             action=AuditAction.VIEW,
@@ -193,6 +243,41 @@ def view_document(request, document_id):
             document=document,
             metadata={'ip': request.META.get('REMOTE_ADDR', '')},
         )
+    return response
+
+
+@login_required
+def preview_page(request, document_id, page_number):
+    document = _get_active_document(document_id)
+
+    if not can_view(request.user, document):
+        _log_denied(request, document, 'preview')
+        raise Http404
+
+    if document.content_type != 'application/pdf':
+        raise Http404
+
+    try:
+        data = storage.download_bytes(document.storage_path)
+    except storage.StorageError:
+        return HttpResponse(
+            'The stored file could not be retrieved. Please try again.',
+            status=502,
+            content_type='text/plain',
+        )
+
+    try:
+        png = preview.render_page_png(
+            data,
+            page_number - 1,
+            watermark=f'{request.user.username} - TrustVault',
+        )
+    except preview.PreviewError:
+        raise Http404
+
+    response = HttpResponse(png, content_type='image/png')
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['Cache-Control'] = 'private, no-store'
     return response
 
 
