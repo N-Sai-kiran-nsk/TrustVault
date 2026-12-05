@@ -10,7 +10,7 @@
             --bg: #0f172a;
             --panel: #1e293b;
             --card: #ffffff;
-            --muted: #64748b;
+            --muted: #475569;
             --text: #0f172a;
             --accent: #2563eb;
             --accent-dark: #1d4ed8;
@@ -28,10 +28,45 @@
             color: var(--text);
             margin: 0;
             min-height: 100vh;
+            line-height: 1.5;
         }
 
         a { color: var(--accent); text-decoration: none; }
         a:hover { text-decoration: underline; }
+
+        a:focus-visible, button:focus-visible, input:focus-visible,
+        select:focus-visible, [tabindex]:focus-visible {
+            outline: 3px solid var(--accent-dark);
+            outline-offset: 2px;
+        }
+
+        .skip-link {
+            position: absolute;
+            left: 12px;
+            top: -70px;
+            z-index: 1000;
+            padding: 10px 14px;
+            border-radius: 6px;
+            background: #fff;
+            color: var(--bg);
+            font-weight: 700;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, .25);
+        }
+        .skip-link:focus {
+            top: 12px;
+        }
+
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
 
         .navbar {
             background: var(--bg);
@@ -52,6 +87,15 @@
         .navlinks { display: flex; gap: 18px; flex-wrap: wrap; }
         .navlinks a { color: #cbd5e1; font-size: 14px; }
         .navlinks a:hover { color: #fff; text-decoration: none; }
+        .navlinks a[aria-current="page"] {
+            color: #fff;
+            font-weight: 700;
+            border-bottom: 2px solid #60a5fa;
+            padding-bottom: 2px;
+        }
+        .navbar a:focus-visible, .navbar button:focus-visible {
+            outline-color: #93c5fd;
+        }
         .nav-user {
             margin-left: auto;
             display: flex;
@@ -108,6 +152,10 @@
         .btn:hover { background: var(--accent-dark); text-decoration: none; }
         .btn-danger { background: var(--danger); }
         .btn-danger:hover { background: var(--danger-dark); }
+        .btn-download { background: #0f766e; }
+        .btn-download:hover { background: #115e59; }
+        .btn-neutral { background: #475569; }
+        .btn-neutral:hover { background: #334155; }
         .btn-small { padding: 6px 12px; font-size: 13px; }
         .btn-ghost {
             background: transparent;
@@ -126,7 +174,7 @@
         th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
 
         input[type=text], input[type=password], input[type=email],
-        input[type=file], select {
+        input[type=search], input[type=file], select {
             width: 100%;
             padding: 10px;
             border: 1px solid #cbd5e1;
@@ -137,7 +185,37 @@
         label { font-size: 14px; font-weight: 600; color: #334155; }
         .helptext, .errorlist { font-size: 12px; color: var(--muted); }
         .errorlist { color: var(--danger); }
+        .errorlist p { margin: 4px 0 0; }
         form p { margin: 0 0 14px; }
+        .form-field { margin-bottom: 14px; }
+        .form-field > label { display: block; margin-bottom: 6px; }
+        .form-field .helptext { margin: 4px 0 0; }
+
+        .search-form {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+            flex-wrap: wrap;
+            margin-bottom: 16px;
+        }
+        .search-form .search-input { flex: 1; min-width: 220px; }
+
+        .pagination {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-top: 18px;
+        }
+
+        .table-wrap { overflow-x: auto; }
+        caption {
+            text-align: left;
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 600;
+            padding: 0 0 8px;
+        }
 
         .badge {
             display: inline-block;
@@ -171,33 +249,42 @@
         }
         .stat .num { font-size: 30px; font-weight: 700; color: var(--accent); }
         .stat .label { color: var(--muted); font-size: 13px; }
+
+        @media (max-width: 640px) {
+            .navbar { padding: 14px 18px; gap: 14px; }
+            .container { margin: 22px auto; padding: 0 14px 40px; }
+            .card { padding: 20px; }
+            .nav-user { margin-left: 0; }
+            .auth-wrap { margin: 28px auto; }
+        }
     </style>
     {% block extra_head %}{% endblock %}
 </head>
 <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     {% if user.is_authenticated %}
-    <nav class="navbar">
+    <nav class="navbar" aria-label="Primary">
         <a class="brand" href="{% url 'dashboard' %}">Trust<span>Vault</span></a>
         <div class="navlinks">
-            <a href="{% url 'dashboard' %}">Dashboard</a>
-            <a href="{% url 'my_documents' %}">My Documents</a>
-            <a href="{% url 'shared_documents' %}">Shared With Me</a>
-            <a href="{% url 'upload_document' %}">Upload</a>
-            <a href="{% url 'audit_logs' %}">Audit Log</a>
+            <a href="{% url 'dashboard' %}"{% if request.resolver_match.url_name == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
+            <a href="{% url 'my_documents' %}"{% if request.resolver_match.url_name == 'my_documents' or request.resolver_match.url_name == 'document_detail' %} aria-current="page"{% endif %}>My Documents</a>
+            <a href="{% url 'shared_documents' %}"{% if request.resolver_match.url_name == 'shared_documents' %} aria-current="page"{% endif %}>Shared With Me</a>
+            <a href="{% url 'upload_document' %}"{% if request.resolver_match.url_name == 'upload_document' %} aria-current="page"{% endif %}>Upload</a>
+            <a href="{% url 'audit_logs' %}"{% if request.resolver_match.url_name == 'audit_logs' %} aria-current="page"{% endif %}>Audit Log</a>
         </div>
         <div class="nav-user">
             <span>{{ user.username }}</span>
             <form method="post" action="{% url 'logout' %}">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-ghost">Logout</button>
+                <button type="submit" class="btn btn-ghost" aria-label="Log out {{ user.username }}">Logout</button>
             </form>
         </div>
     </nav>
     {% endif %}
 
-    <main class="container">
+    <main id="main-content" class="container" tabindex="-1">
         {% if messages %}
-        <ul class="messages">
+        <ul class="messages" role="status" aria-live="polite" aria-atomic="true">
             {% for message in messages %}
             <li class="{{ message.tags }}">{{ message }}</li>
             {% endfor %}

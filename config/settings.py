@@ -174,6 +174,7 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024
 
 
 # Security headers -------------------------------------------------------
+CSRF_FAILURE_VIEW = 'config.views.csrf_failure'
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = 'same-origin'
 X_FRAME_OPTIONS = 'DENY'

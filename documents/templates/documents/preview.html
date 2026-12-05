@@ -20,13 +20,13 @@
         </div>
     </div>
 
-    <nav style="margin-top:14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+    <nav class="pagination" aria-label="Preview pages">
         {% if page > 1 %}
-            <a class="btn btn-small" href="?page={{ page|add:'-1' }}">&larr; Previous</a>
+            <a class="btn btn-small" rel="prev" href="?page={{ page|add:'-1' }}">&larr; Previous</a>
         {% endif %}
-        <span class="small">Page {{ page }} of {{ page_count }}</span>
+        <span class="muted small">Page {{ page }} of {{ page_count }}</span>
         {% if page < page_count %}
-            <a class="btn btn-small" href="?page={{ page|add:'1' }}">Next &rarr;</a>
+            <a class="btn btn-small" rel="next" href="?page={{ page|add:'1' }}">Next &rarr;</a>
         {% endif %}
     </nav>
 </div>

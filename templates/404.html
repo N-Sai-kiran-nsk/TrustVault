@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Page not found{% endblock %}
+{% block content %}
+<div class="card" style="max-width:640px; margin:72px auto; text-align:center;">
+    <p class="muted small" style="margin:0 0 8px;">404</p>
+    <h1>Page not found</h1>
+    <p class="muted">
+        The page or document you requested does not exist, or you no longer
+        have access to it.
+    </p>
+    {% if user.is_authenticated %}
+    <a class="btn" href="{% url 'dashboard' %}">Back to dashboard</a>
+    {% else %}
+    <a class="btn" href="{% url 'login' %}">Go to login</a>
+    {% endif %}
+</div>
+{% endblock %}

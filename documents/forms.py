@@ -3,6 +3,8 @@ import os
 from django import forms
 from django.contrib.auth.models import User
 
+from config.forms import AccessibleFormMixin
+
 from .models import Document, DocumentShare
 
 MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
@@ -43,7 +45,7 @@ def detect_content_type(uploaded_file, extension):
     return None
 
 
-class DocumentUploadForm(forms.ModelForm):
+class DocumentUploadForm(AccessibleFormMixin, forms.ModelForm):
     file = forms.FileField(
         required=True,
         widget=forms.ClearableFileInput(
@@ -99,11 +101,15 @@ class DocumentUploadForm(forms.ModelForm):
         return uploaded_file
 
 
-class ShareForm(forms.Form):
+class ShareForm(AccessibleFormMixin, forms.Form):
     username = forms.CharField(
         label='Share with (username)',
         max_length=150,
-        widget=forms.TextInput(attrs={'placeholder': 'e.g. abhilasha'}),
+        widget=forms.TextInput(attrs={
+            'placeholder': 'e.g. abhilasha',
+            'autocapitalize': 'none',
+            'spellcheck': 'false',
+        }),
     )
     permission = forms.ChoiceField(
         label='Permission',

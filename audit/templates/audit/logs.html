@@ -8,12 +8,12 @@
 </p>
 
 {% if chain_ok %}
-<div class="card" style="border-left:4px solid #16a34a; padding:16px 22px;">
+<div class="card" role="status" style="border-left:4px solid #16a34a; padding:16px 22px;">
     <strong style="color:#166534;">Integrity verified.</strong>
     <span class="muted small">All {{ total }} entries link correctly in the hash chain.</span>
 </div>
 {% else %}
-<div class="card" style="border-left:4px solid #dc2626; padding:16px 22px;">
+<div class="card" role="alert" style="border-left:4px solid #dc2626; padding:16px 22px;">
     <strong style="color:#991b1b;">WARNING: audit chain broken at entry #{{ broken_at }}.</strong>
     <span class="muted small">The trail has been tampered with.</span>
 </div>
@@ -30,20 +30,28 @@
                 {% endfor %}
             </select>
         </div>
-        <div><button type="submit" class="btn">Filter</button></div>
+        {% if selected_document %}
+        <input type="hidden" name="document" value="{{ selected_document }}">
+        {% endif %}
+        <div><button type="submit" class="btn btn-small">Filter</button></div>
+        {% if selected_action or selected_document %}
+        <div><a href="{% url 'audit_logs' %}" class="btn btn-small btn-neutral">Clear</a></div>
+        {% endif %}
     </form>
 
     {% if page.object_list %}
+    <div class="table-wrap">
     <table>
+        <caption>Audit trail entries{% if selected_action %} filtered by {{ selected_action }}{% endif %}</caption>
         <thead>
             <tr>
-                <th>#</th>
-                <th>When (UTC)</th>
-                <th>Actor</th>
-                <th>Action</th>
-                <th>Document</th>
-                <th>Target</th>
-                <th>Hash</th>
+                <th scope="col">#</th>
+                <th scope="col">When (UTC)</th>
+                <th scope="col">Actor</th>
+                <th scope="col">Action</th>
+                <th scope="col">Document</th>
+                <th scope="col">Target</th>
+                <th scope="col">Hash</th>
             </tr>
         </thead>
         <tbody>
@@ -66,16 +74,19 @@
         {% endfor %}
         </tbody>
     </table>
+    </div>
 
-    <div style="margin-top:18px; display:flex; gap:14px; align-items:center;">
+    {% if page.paginator.num_pages > 1 %}
+    <nav class="pagination" aria-label="Pagination">
         {% if page.has_previous %}
-        <a class="btn btn-small" href="?page={{ page.previous_page_number }}{% if selected_action %}&action={{ selected_action }}{% endif %}">Previous</a>
+        <a class="btn btn-small" rel="prev" href="?page={{ page.previous_page_number }}{% if selected_action %}&amp;action={{ selected_action|urlencode }}{% endif %}{% if selected_document %}&amp;document={{ selected_document|urlencode }}{% endif %}">Previous</a>
         {% endif %}
         <span class="muted small">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
         {% if page.has_next %}
-        <a class="btn btn-small" href="?page={{ page.next_page_number }}{% if selected_action %}&action={{ selected_action }}{% endif %}">Next</a>
+        <a class="btn btn-small" rel="next" href="?page={{ page.next_page_number }}{% if selected_action %}&amp;action={{ selected_action|urlencode }}{% endif %}{% if selected_document %}&amp;document={{ selected_document|urlencode }}{% endif %}">Next</a>
         {% endif %}
-    </div>
+    </nav>
+    {% endif %}
     {% else %}
     <p class="muted">No audit entries to show.</p>
     {% endif %}

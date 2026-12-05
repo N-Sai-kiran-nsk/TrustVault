@@ -19,9 +19,9 @@
             </p>
         </div>
         <div>
-            <a class="btn" href="{% url 'view_document' document.id %}" target="_blank" rel="noopener">View</a>
+            <a class="btn" href="{% url 'view_document' document.id %}" target="_blank" rel="noopener" aria-label="View {{ document.title }} (opens in a new tab)">View</a>
             {% if can_download %}
-            <a class="btn" style="background:#0d9488;" href="{% url 'download_document' document.id %}">Download</a>
+            <a class="btn btn-download" href="{% url 'download_document' document.id %}" aria-label="Download {{ document.title }}">Download</a>
             {% endif %}
         </div>
     </div>
@@ -36,21 +36,31 @@
     </p>
     <form method="post" action="{% url 'share_document' document.id %}">
         {% csrf_token %}
+        {% if share_form.non_field_errors %}
+        <div class="errorlist" role="alert">
+            {% for error in share_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+        </div>
+        {% endif %}
         <div style="display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap;">
-            <div style="flex:1; min-width:220px;">{{ share_form.username.label_tag }}{{ share_form.username }}</div>
-            <div style="min-width:160px;">{{ share_form.permission.label_tag }}{{ share_form.permission }}</div>
+            <div style="flex:1; min-width:220px;">
+                {% include "includes/form_field.html" with field=share_form.username %}
+            </div>
+            <div style="min-width:160px;">
+                {% include "includes/form_field.html" with field=share_form.permission %}
+            </div>
             <div><button type="submit" class="btn">Share</button></div>
         </div>
-        {{ share_form.username.errors }}
     </form>
 </div>
 
 <div class="card">
     <h2>People with access</h2>
     {% if shares %}
+    <div class="table-wrap">
     <table>
+        <caption>People with access to this document</caption>
         <thead>
-            <tr><th>User</th><th>Permission</th><th>Granted by</th><th>Since</th><th></th></tr>
+            <tr><th scope="col">User</th><th scope="col">Permission</th><th scope="col">Granted by</th><th scope="col">Since</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
         {% for share in shares %}
@@ -64,13 +74,14 @@
                           onsubmit="return confirm('Revoke access for {{ share.user.username|escapejs }}?');">
                         {% csrf_token %}
                         <input type="hidden" name="user_id" value="{{ share.user.id }}">
-                        <button type="submit" class="btn btn-small btn-danger">Revoke</button>
+                        <button type="submit" class="btn btn-small btn-danger" aria-label="Revoke access for {{ share.user.username }}">Revoke</button>
                     </form>
                 </td>
             </tr>
         {% endfor %}
         </tbody>
     </table>
+    </div>
     {% else %}
     <p class="muted">This document is private. Nobody else has access.</p>
     {% endif %}
