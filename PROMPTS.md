@@ -242,3 +242,50 @@ attack from reviewers."
 `test_hardening.py` for the new adversarial cases.
 
 **Commit:** [`a5244ef`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/a5244ef) — *fix(security): pre-submission hardening*
+
+---
+
+## 2026-12-05 — Accessibility audit, branded error pages, and list search/pagination
+
+**Asked:** Audit templates and forms for accessibility and UI gaps (contrast,
+focus visibility, skip-link, landmark/table/message semantics, form error
+associations, registration `autocomplete`), add branded `403`/`404`/`500` error
+pages and handlers, and add search and pagination to the document lists.
+
+**Produced:** `config/forms.py` (`AccessibleFormMixin`), `templates/includes/form_field.html`,
+`templates/includes/pagination.html`, `templates/403.html`, `templates/404.html`,
+`templates/500.html`, and updated templates/views across `accounts`, `documents`,
+and `audit`.
+
+**What was wrong:**
+
+1. `AccessibleFormMixin.__init__` iterated `self.fields.values()` and read
+   `field.id_for_label`. On a Django `Form`, `self.fields` holds `Field`
+   objects, not `BoundField` objects — `Field` has no `id_for_label`, so
+   instantiating `RegistrationForm`, `DocumentUploadForm`, or `ShareForm`
+   raised `AttributeError`.
+2. `my_documents.html` and `shared_documents.html` were switched to render
+   `page_obj` and `query`, while `documents/views.py` still returned unpaginated
+   `documents` and `shares` keys, which caused both listing pages to appear
+   empty.
+3. `documents/templates/documents/detail.html` opened `<div class="table-wrap">`
+   without a closing `</div>`, `audit/templates/audit/logs.html` lacked
+   `.table-wrap`, `<caption>`, `scope="col"`, and `<nav aria-label="Pagination">`,
+   and Django's default CSRF rejection did not use the branded `403.html`.
+
+**What I did instead:**
+
+- Switched `AccessibleFormMixin` to read `self[name].id_for_label` and only add
+  `role="alert"` on error containers when errors are present.
+- Implemented `Q` search (`?q=`) and 20-item `Paginator` (`page_obj`, `query`) in
+  `my_documents` and `shared_documents`.
+- Fixed the unclosed `.table-wrap` in `detail.html`, added full table/nav/live
+  region semantics to `logs.html` and `preview.html`, wired `CSRF_FAILURE_VIEW`
+  (`config.views.csrf_failure`) plus explicit `handler403`/`handler404`/`handler500`,
+  and added tests for form accessibility, search/pagination, and `DEBUG=False`
+  error pages.
+
+**Result:** full suite grew from 71 to **75 tests**, all passing, and verified
+live on Render (`/healthz/`, `/accounts/login/`, `/accounts/register/`, and `404`).
+
+**Commits:** [`6274048`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/6274048) — *feat(ui): accessibility semantics, form error links, and branded error pages* · [`2521590`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/2521590) — *feat(documents): add search, pagination, and UI/error page tests*

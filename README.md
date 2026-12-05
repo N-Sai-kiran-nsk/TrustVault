@@ -115,12 +115,13 @@ The security suite lives in `tests/`:
 - `test_revocation.py` – G2 (same URLs fail immediately after revoke).
 - `test_audit.py` – G5 (one entry per action, chain linkage, tamper detection,
   append-only enforcement, end-to-end lifecycle).
-- `test_uploads_and_listing.py` – upload validation and listing pages.
+- `test_uploads_and_listing.py` – upload validation, document search, and pagination.
+- `test_pages.py` – page smoke checks, form accessibility attributes, and branded 403/404/500 pages.
 - `test_hardening.py` – admin read-only enforcement, CSRF enforcement,
   filename sanitisation, ambiguous usernames, invalid ids, view-only image/text
   preview leaks, login throttling, and safe `next` redirects.
 
-Storage calls are mocked, so no network access is required. The suite has **71
+Storage calls are mocked, so no network access is required. The suite has **75
 tests** and runs offline.
 
 ---
