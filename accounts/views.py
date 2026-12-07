@@ -49,6 +49,12 @@ class SafePasswordResetView(PasswordResetView):
 
     def form_valid(self, form):
         email = (form.cleaned_data.get('email') or '').strip().lower()
+        if not settings.DEBUG and 'console' in str(settings.EMAIL_BACKEND).lower():
+            logger.warning(
+                'Password reset requested while EMAIL_BACKEND=%s in DEBUG=False; '
+                'configure BREVO_API_KEY / RESEND_API_KEY (recommended on Render free tier) or SMTP.',
+                settings.EMAIL_BACKEND,
+            )
         try:
             response = super().form_valid(form)
         except Exception:
@@ -56,10 +62,15 @@ class SafePasswordResetView(PasswordResetView):
             if settings.DEBUG:
                 messages.error(
                     self.request,
-                    'Could not send reset email. Check EMAIL_HOST/EMAIL_HOST_USER/EMAIL_HOST_PASSWORD/port/TLS. '
-                    'For Gmail use an App Password.',
+                    'Could not send reset email. Check BREVO_API_KEY / RESEND_API_KEY or '
+                    'EMAIL_HOST/EMAIL_HOST_USER/EMAIL_HOST_PASSWORD/port/TLS.',
                 )
-            return redirect(self.success_url)
+            else:
+                messages.error(
+                    self.request,
+                    'Could not send reset email right now. Try trusted-contact recovery or contact support.',
+                )
+            return redirect('password_reset_email')
         if settings.DEBUG and 'console' in str(settings.EMAIL_BACKEND).lower():
             messages.info(self.request, 'Dev mode: password reset email was printed to the server console.')
         return response

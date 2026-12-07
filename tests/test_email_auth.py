@@ -113,6 +113,75 @@ class PasswordResetTests(TestCase):
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password('NewPassw0rd!456'))
 
+    def test_password_reset_delivery_failure_surfaces_error(self):
+        from unittest.mock import patch
+
+        with patch('django.core.mail.EmailMultiAlternatives.send', side_effect=OSError('SMTP blocked')):
+            response = self.client.post(
+                reverse('password_reset_email'),
+                {'email': 'owner@example.com'},
+                follow=True,
+            )
+        self.assertRedirects(response, reverse('password_reset_email'))
+        self.assertContains(response, 'Could not send reset email')
+
+    @override_settings(
+        EMAIL_BACKEND='accounts.email_backends.BrevoEmailBackend',
+        BREVO_API_KEY='brevo-test-key',
+        DEFAULT_FROM_EMAIL='TrustVault <sender@example.com>',
+    )
+    def test_brevo_email_backend_sends_https_payload(self):
+        import json
+        from unittest.mock import MagicMock, patch
+
+        fake_resp = MagicMock()
+        fake_resp.status = 201
+        fake_resp.__enter__.return_value = fake_resp
+        fake_resp.__exit__.return_value = False
+
+        with patch('accounts.email_backends.urllib.request.urlopen', return_value=fake_resp) as mock_open:
+            response = self.client.post(
+                reverse('password_reset_email'),
+                {'email': 'owner@example.com'},
+            )
+        self.assertRedirects(response, reverse('password_reset_done'))
+        self.assertEqual(mock_open.call_count, 1)
+        req = mock_open.call_args[0][0]
+        self.assertEqual(req.full_url, 'https://api.brevo.com/v3/smtp/email')
+        self.assertEqual(req.get_header('Api-key'), 'brevo-test-key')
+        payload = json.loads(req.data.decode('utf-8'))
+        self.assertEqual(payload['sender'], {'email': 'sender@example.com', 'name': 'TrustVault'})
+        self.assertEqual(payload['to'], [{'email': 'owner@example.com'}])
+        self.assertIn('/accounts/reset/', payload['textContent'])
+
+    @override_settings(
+        EMAIL_BACKEND='accounts.email_backends.ResendEmailBackend',
+        RESEND_API_KEY='resend-test-key',
+        DEFAULT_FROM_EMAIL='TrustVault <sender@example.com>',
+    )
+    def test_resend_email_backend_sends_https_payload(self):
+        import json
+        from unittest.mock import MagicMock, patch
+
+        fake_resp = MagicMock()
+        fake_resp.status = 200
+        fake_resp.__enter__.return_value = fake_resp
+        fake_resp.__exit__.return_value = False
+
+        with patch('accounts.email_backends.urllib.request.urlopen', return_value=fake_resp) as mock_open:
+            response = self.client.post(
+                reverse('password_reset_email'),
+                {'email': 'owner@example.com'},
+            )
+        self.assertRedirects(response, reverse('password_reset_done'))
+        self.assertEqual(mock_open.call_count, 1)
+        req = mock_open.call_args[0][0]
+        self.assertEqual(req.full_url, 'https://api.resend.com/emails')
+        self.assertEqual(req.get_header('Authorization'), 'Bearer resend-test-key')
+        payload = json.loads(req.data.decode('utf-8'))
+        self.assertEqual(payload['to'], ['owner@example.com'])
+        self.assertIn('/accounts/reset/', payload['text'])
+
 
 @override_settings(
     PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'],

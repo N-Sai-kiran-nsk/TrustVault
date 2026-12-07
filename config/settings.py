@@ -170,7 +170,11 @@ _backend_aliases = {
     'smtp': 'django.core.mail.backends.smtp.EmailBackend',
     'locmem': 'django.core.mail.backends.locmem.EmailBackend',
     'fallback': 'accounts.email_backends.FallbackEmailBackend',
+    'brevo': 'accounts.email_backends.BrevoEmailBackend',
+    'resend': 'accounts.email_backends.ResendEmailBackend',
 }
+BREVO_API_KEY = os.getenv('BREVO_API_KEY', '').strip()
+RESEND_API_KEY = os.getenv('RESEND_API_KEY', '').strip()
 EMAIL_HOST = os.getenv('EMAIL_HOST', '').strip()
 EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '').strip()
@@ -178,14 +182,20 @@ EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '').strip()
 EMAIL_USE_TLS = env_bool('EMAIL_USE_TLS', True)
 EMAIL_USE_SSL = env_bool('EMAIL_USE_SSL', False)
 EMAIL_TIMEOUT = int(os.getenv('EMAIL_TIMEOUT', '15'))
-DEFAULT_FROM_EMAIL = os.getenv(
-    'DEFAULT_FROM_EMAIL',
-    EMAIL_HOST_USER or 'TrustVault <no-reply@trustvault.local>',
-).strip()
+DEFAULT_FROM_EMAIL = (
+    os.getenv('DEFAULT_FROM_EMAIL', '').strip()
+    or EMAIL_HOST_USER
+    or 'TrustVault <no-reply@trustvault.local>'
+)
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 if _email_backend:
     EMAIL_BACKEND = _backend_aliases.get(_email_backend.lower(), _email_backend)
+elif BREVO_API_KEY:
+    # HTTPS email API (works on hosts such as Render free tier that block SMTP ports).
+    EMAIL_BACKEND = 'accounts.email_backends.BrevoEmailBackend'
+elif RESEND_API_KEY:
+    EMAIL_BACKEND = 'accounts.email_backends.ResendEmailBackend'
 elif EMAIL_HOST:
     # SMTP configured but backend not named explicitly.
     EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'

@@ -382,3 +382,20 @@ live on Render (`/healthz/`, `/accounts/login/`, `/accounts/register/`, and `404
   - Added unit/integration tests across `tests/test_uploads_and_listing.py`, `tests/test_hardening.py`, `tests/test_email_auth.py`, and `tests/test_pages.py`.
 
 **Verification:** `.\venv\Scripts\python.exe manage.py check` (0 issues), `manage.py makemigrations --check --dry-run` (No changes detected), `manage.py collectstatic --noinput --clear` (132 static files copied), and `manage.py test` (`Ran 100 tests — OK`).
+
+---
+
+## 2026-12-07 - Post-deployment password reset email link fix
+
+**Asked:** "after deployment password rest link is not working."
+
+**What was found:**
+- Render Free web services block outbound SMTP ports (`25`, `465`, `587`), so Gmail SMTP (`smtp.gmail.com:587`) fails after deployment even though it works locally (and if `EMAIL_HOST` is omitted in Render env vars, Django defaults to `console` backend).
+- Django's `PasswordResetForm.send_mail()` caught transport exceptions internally without re-raising, so `SafePasswordResetView` never caught the failure and still redirected to `"Check your email"` (`password_reset_done`) even when no reset email could be delivered.
+
+**Produced:**
+- `accounts/email_backends.py` + `config/settings.py` + `render.yaml` + `.env.example`: Added zero-dependency HTTPS REST email backends (`BrevoEmailBackend` and `ResendEmailBackend` over port `443`) plus auto-selection when `BREVO_API_KEY` or `RESEND_API_KEY` is configured (`EMAIL_BACKEND=brevo` / `resend`).
+- `accounts/forms.py` + `accounts/views.py`: Overrode `EmailPasswordResetForm.send_mail` to propagate delivery errors up to `SafePasswordResetView.form_valid`, which now logs the error, flashes a clear failure message, and redirects back to `password_reset_email` instead of falsely claiming an email was sent; also logs a warning when `console` backend is active in `DEBUG=False`.
+- `tests/test_email_auth.py` & `README.md`: Added mocked offline tests for `BrevoEmailBackend`, `ResendEmailBackend`, and `SafePasswordResetView` delivery-failure surfacing; updated Render/email docs and test count (`103 tests`).
+
+**Verification:** `.\venv\Scripts\python.exe manage.py check` (0 issues), `manage.py makemigrations --check --dry-run` (No changes detected), and `manage.py test` (`Ran 103 tests — OK`).

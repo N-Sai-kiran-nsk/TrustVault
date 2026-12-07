@@ -122,7 +122,7 @@ The security suite lives in `tests/`:
   filename sanitisation, ambiguous usernames, invalid ids, view-only image/text
   preview leaks, login throttling, and safe `next` redirects.
 
-Storage calls are mocked, so no network access is required. The suite has **100
+Storage calls are mocked, so no network access is required. The suite has **103
 tests** and runs offline.
 
 ---
@@ -201,7 +201,6 @@ attempts are throttled per IP/username to slow online guessing.
   distributed transaction manager.
 - Login throttling uses Django's cache. Locally this is per-process; point
   `CACHES` at Redis/Memcached if the app runs as multiple instances.
-- No email verification or password reset yet.
 - Admins are trusted operators: the confirmed product policy gives them full
   document access. If G1 must include admins later, switch to metadata/audit-only
   admin access.
@@ -211,12 +210,16 @@ attempts are throttled per IP/username to slow online guessing.
 
 ## Email / OTP configuration
 
-Email verification and login 2FA are **off by default** for safe local/demo deployment (`REQUIRE_EMAIL_VERIFICATION=False`, `REQUIRE_LOGIN_2FA=False`). Enable them explicitly when SMTP is configured.
+Email verification and login 2FA are **off by default** for safe local/demo deployment (`REQUIRE_EMAIL_VERIFICATION=False`, `REQUIRE_LOGIN_2FA=False`).
+
+- **Local development (`smtp` or `console`):** Gmail SMTP (`EMAIL_HOST=smtp.gmail.com`, `EMAIL_PORT=587`) works locally or on paid hosts.
+- **Render Free tier (`brevo` or `resend`):** Render Free web services block outbound SMTP ports (`25`, `465`, `587`). Set `BREVO_API_KEY` (works over HTTPS port `443` with a verified single sender address) or `RESEND_API_KEY` (with a verified domain) and `EMAIL_BACKEND=brevo` (or leave `EMAIL_BACKEND` unset so `BREVO_API_KEY`/`RESEND_API_KEY` auto-activates).
 
 Relevant env vars:
 
 - `REQUIRE_EMAIL_VERIFICATION` / `REQUIRE_LOGIN_2FA` - enable email verification / login OTP (default `False`)
-- `EMAIL_BACKEND` - `smtp`, `console`, or `locmem`
+- `EMAIL_BACKEND` - `brevo`, `resend`, `smtp`, `console`, `fallback`, or `locmem`
+- `BREVO_API_KEY` / `RESEND_API_KEY` - HTTPS email API keys for port-443 delivery
 - `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`
 - `DEFAULT_FROM_EMAIL`, `EMAIL_TIMEOUT`
 - `EMAIL_OTP_RESEND_SECONDS`, `EMAIL_OTP_MAX_ATTEMPTS`, `EMAIL_VERIFY_TTL_MINUTES`, `LOGIN_2FA_TTL_MINUTES`
