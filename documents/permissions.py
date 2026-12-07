@@ -30,13 +30,18 @@ def effective_permission(user, document):
     if is_admin(user) or document.owner_id == user.pk:
         return DocumentShare.Permission.DOWNLOAD
 
+    from django.utils import timezone
     share = (
         DocumentShare.objects
         .filter(document=document, user=user)
-        .only('permission')
+        .only('permission', 'expires_at')
         .first()
     )
-    return share.permission if share else None
+    if not share:
+        return None
+    if share.expires_at and share.expires_at <= timezone.now():
+        return None
+    return share.permission
 
 
 def can_view(user, document):

@@ -201,9 +201,12 @@ def my_documents(request):
 @login_required
 def shared_documents(request):
     query = request.GET.get('q', '').strip()
+    from django.utils import timezone
+    now = timezone.now()
     shares = (
         DocumentShare.objects
         .filter(user=request.user, document__is_deleted=False)
+        .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
         .select_related('document', 'document__owner', 'shared_by')
     )
     if query:
@@ -427,12 +430,14 @@ def share_document(request, document_id):
         return redirect('document_detail', document_id=document.id)
 
     with transaction.atomic():
+        expires_at = form.expiry_datetime()
         _, created = DocumentShare.objects.update_or_create(
             document=document,
             user=target_user,
             defaults={
                 'permission': permission,
                 'shared_by': request.user,
+                'expires_at': expires_at,
             },
         )
 
@@ -443,7 +448,8 @@ def share_document(request, document_id):
             target_user=target_user,
             metadata={
                 'permission': permission,
-                'new_grant': created,
+                'created': created,
+                'expires_at': expires_at.isoformat() if expires_at else None,
             },
         )
 

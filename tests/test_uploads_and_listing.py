@@ -98,7 +98,7 @@ class ListingTests(TestCase):
     def test_shared_page_empty_state(self):
         self.client.force_login(self.owner)
         response = self.client.get(reverse('shared_documents'))
-        self.assertContains(response, 'Nothing has been shared with you yet.')
+        self.assertContains(response, 'Nothing shared yet')
 
     def test_my_documents_search_and_pagination(self):
         for i in range(22):

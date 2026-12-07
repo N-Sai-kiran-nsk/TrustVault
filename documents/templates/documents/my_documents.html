@@ -1,27 +1,33 @@
 {% extends "base.html" %}
 {% block title %}My Documents{% endblock %}
 {% block content %}
-<div style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
-    <h1 style="margin-bottom:0;">My Documents</h1>
-    <a href="{% url 'upload_document' %}" class="btn">Upload</a>
+<div class="page-header reveal">
+    <div>
+        <h1>My Documents</h1>
+        <p class="muted">Your private files. You control who can see or download them.</p>
+    </div>
+    <a href="{% url 'upload_document' %}" class="btn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
+        Upload document
+    </a>
 </div>
 
-<div class="card" style="margin-top:18px;">
+<div class="card reveal reveal-d1">
     <form method="get" class="search-form" role="search" aria-label="Search your documents">
         <div class="search-input">
-            <label for="q">Search</label>
-            <input id="q" type="search" name="q" value="{{ query }}" placeholder="Title or filename">
+            <label for="q">Search your documents</label>
+            <input id="q" type="search" name="q" value="{{ query }}" placeholder="Search by title or filename">
         </div>
         <button type="submit" class="btn btn-small">Search</button>
         {% if query %}
-        <a href="{% url 'my_documents' %}" class="btn btn-small btn-neutral">Clear</a>
+        <a href="{% url 'my_documents' %}" class="btn btn-small btn-outline">Clear</a>
         {% endif %}
     </form>
 
     {% if page_obj.object_list %}
     <div class="table-wrap">
     <table>
-        <caption>Documents you own{% if query %} matching "{{ query }}"{% endif %}</caption>
+        <caption class="sr-only">Documents you own{% if query %} matching "{{ query }}"{% endif %}</caption>
         <thead>
             <tr>
                 <th scope="col">Title</th>
@@ -34,14 +40,15 @@
         <tbody>
         {% for doc in page_obj %}
             <tr>
-                <td><a href="{% url 'document_detail' doc.id %}">{{ doc.title }}</a></td>
-                <td class="small">{{ doc.original_filename }}</td>
-                <td>{{ doc.shares.count }} user{{ doc.shares.count|pluralize }}</td>
-                <td class="small">{{ doc.uploaded_at|date:"Y-m-d H:i" }}</td>
+                <td><a href="{% url 'document_detail' doc.id %}" style="font-weight:700;">{{ doc.title }}</a></td>
+                <td class="muted small">{{ doc.original_filename }}</td>
+                <td class="muted">{{ doc.shares.count }} {{ doc.shares.count|pluralize:"person,people" }}</td>
+                <td class="muted small">{{ doc.uploaded_at|date:"M j, Y" }}</td>
                 <td>
-                    <a class="btn btn-small" href="{% url 'view_document' doc.id %}" target="_blank" rel="noopener" aria-label="View {{ doc.title }} (opens in a new tab)">View</a>
-                    <a class="btn btn-small btn-download" href="{% url 'download_document' doc.id %}" aria-label="Download {{ doc.title }}">Download</a>
-                    <a class="btn btn-small btn-neutral" href="{% url 'document_detail' doc.id %}" aria-label="Manage {{ doc.title }}">Manage</a>
+                    <div class="inline-actions">
+                        <a class="btn btn-small btn-soft" href="{% url 'view_document' doc.id %}" target="_blank" rel="noopener" aria-label="View {{ doc.title }} (opens in a new tab)">View</a>
+                        <a class="btn btn-small btn-outline" href="{% url 'document_detail' doc.id %}" aria-label="Manage {{ doc.title }}">Manage</a>
+                    </div>
                 </td>
             </tr>
         {% endfor %}
@@ -50,9 +57,19 @@
     </div>
     {% include "includes/pagination.html" %}
     {% elif query %}
-    <p class="muted">No documents match "{{ query }}".</p>
+    <div class="empty-state">
+        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></div>
+        <h3>No results found</h3>
+        <p>No documents match "{{ query }}". Try a different search.</p>
+        <a class="btn btn-outline" href="{% url 'my_documents' %}">Clear search</a>
+    </div>
     {% else %}
-    <p class="muted">You have not uploaded any documents yet.</p>
+    <div class="empty-state">
+        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg></div>
+        <h3>No documents yet</h3>
+        <p>Upload your first document. It stays private until you share it.</p>
+        <a class="btn" href="{% url 'upload_document' %}">Upload a document</a>
+    </div>
     {% endif %}
 </div>
 {% endblock %}

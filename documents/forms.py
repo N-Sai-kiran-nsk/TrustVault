@@ -103,12 +103,13 @@ class DocumentUploadForm(AccessibleFormMixin, forms.ModelForm):
 
 class ShareForm(AccessibleFormMixin, forms.Form):
     username = forms.CharField(
-        label='Share with (username)',
-        max_length=150,
+        label='Share with (username or email)',
+        max_length=254,
         widget=forms.TextInput(attrs={
-            'placeholder': 'e.g. abhilasha',
+            'placeholder': 'Username or email address',
             'autocapitalize': 'none',
             'spellcheck': 'false',
+            'autocomplete': 'off',
         }),
     )
     permission = forms.ChoiceField(
@@ -116,28 +117,62 @@ class ShareForm(AccessibleFormMixin, forms.Form):
         choices=DocumentShare.Permission.choices,
         initial=DocumentShare.Permission.VIEW,
     )
+    expires_in = forms.ChoiceField(
+        label='Access expires',
+        required=False,
+        choices=[
+            ('', 'Never'),
+            ('1h', 'In 1 hour'),
+            ('24h', 'In 24 hours'),
+            ('7d', 'In 7 days'),
+            ('30d', 'In 30 days'),
+        ],
+        initial='',
+    )
 
     def clean_username(self):
-        username = self.cleaned_data['username'].strip()
+        identifier = (self.cleaned_data.get('username') or '').strip()
+        if not identifier:
+            raise forms.ValidationError('Enter a username or email address.')
 
-        # Prefer an exact match. Otherwise accept a single case-insensitive
-        # match, but never guess when two accounts (e.g. "Bob" and "bob")
-        # would make the target ambiguous.
-        exact = User.objects.filter(username=username).first()
+        exact = User.objects.filter(username=identifier).first()
         if exact is not None:
             self.target_user = exact
             return exact.username
 
-        matches = list(
-            User.objects.filter(username__iexact=username).order_by('id')[:2]
-        )
-        if not matches:
-            raise forms.ValidationError('No user with that username exists.')
+        matches = list(User.objects.filter(username__iexact=identifier).order_by('id')[:2])
+        if len(matches) == 1:
+            self.target_user = matches[0]
+            return matches[0].username
         if len(matches) > 1:
-            raise forms.ValidationError(
-                'More than one account matches that username. '
-                'Enter the exact username.'
-            )
+            raise forms.ValidationError('More than one account matches that username. Enter the exact username.')
 
-        self.target_user = matches[0]
-        return matches[0].username
+        if '@' in identifier:
+            email_matches = list(User.objects.filter(email__iexact=identifier).order_by('id')[:2])
+            if len(email_matches) == 1:
+                self.target_user = email_matches[0]
+                return email_matches[0].username
+            if len(email_matches) > 1:
+                raise forms.ValidationError('More than one account matches that email address. Ask the person for their exact username.')
+
+        raise forms.ValidationError('No user found with that username or email address.')
+
+    def clean_expires_in(self):
+        value = (self.cleaned_data.get('expires_in') or '').strip()
+        allowed = {'', '1h', '24h', '7d', '30d'}
+        if value not in allowed:
+            raise forms.ValidationError('Choose a valid expiry option.')
+        return value
+
+    def expiry_datetime(self):
+        from django.utils import timezone
+        from datetime import timedelta
+        value = self.cleaned_data.get('expires_in') or ''
+        mapping = {
+            '1h': timedelta(hours=1),
+            '24h': timedelta(hours=24),
+            '7d': timedelta(days=7),
+            '30d': timedelta(days=30),
+        }
+        delta = mapping.get(value)
+        return timezone.now() + delta if delta else None

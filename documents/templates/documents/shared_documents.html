@@ -1,28 +1,29 @@
 {% extends "base.html" %}
 {% block title %}Shared With Me{% endblock %}
 {% block content %}
-<h1>Shared With Me</h1>
-<p class="muted">
-    You can open a document while it is shared. If the owner revokes access,
-    these links stop working immediately.
-</p>
+<div class="page-header reveal">
+    <div>
+        <h1>Shared with me</h1>
+        <p class="muted">Documents other people have shared with you. If access is removed, the document will no longer open.</p>
+    </div>
+</div>
 
-<div class="card">
+<div class="card reveal reveal-d1">
     <form method="get" class="search-form" role="search" aria-label="Search documents shared with you">
         <div class="search-input">
-            <label for="q">Search</label>
-            <input id="q" type="search" name="q" value="{{ query }}" placeholder="Title, filename, or owner">
+            <label for="q">Search shared documents</label>
+            <input id="q" type="search" name="q" value="{{ query }}" placeholder="Search by title, filename, or owner">
         </div>
         <button type="submit" class="btn btn-small">Search</button>
         {% if query %}
-        <a href="{% url 'shared_documents' %}" class="btn btn-small btn-neutral">Clear</a>
+        <a href="{% url 'shared_documents' %}" class="btn btn-small btn-outline">Clear</a>
         {% endif %}
     </form>
 
     {% if page_obj.object_list %}
     <div class="table-wrap">
     <table>
-        <caption>Documents shared with you{% if query %} matching "{{ query }}"{% endif %}</caption>
+        <caption class="sr-only">Documents shared with you{% if query %} matching "{{ query }}"{% endif %}</caption>
         <thead>
             <tr>
                 <th scope="col">Title</th>
@@ -35,15 +36,17 @@
         <tbody>
         {% for share in page_obj %}
             <tr>
-                <td><a href="{% url 'document_detail' share.document.id %}">{{ share.document.title }}</a></td>
-                <td>{{ share.document.owner.username }}</td>
-                <td><span class="badge badge-{{ share.permission }}">{{ share.permission }}</span></td>
-                <td class="small">{{ share.shared_by.username|default:"-" }}</td>
+                <td><a href="{% url 'document_detail' share.document.id %}" style="font-weight:700;">{{ share.document.title }}</a></td>
+                <td class="muted">{{ share.document.owner.username }}</td>
+                <td><span class="badge badge-{{ share.permission }}">{{ share.get_permission_display }}</span></td>
+                <td class="muted small">{{ share.shared_by.username|default:"-" }}</td>
                 <td>
-                    <a class="btn btn-small" href="{% url 'view_document' share.document.id %}" target="_blank" rel="noopener" aria-label="View {{ share.document.title }} (opens in a new tab)">View</a>
-                    {% if share.permission == "download" %}
-                    <a class="btn btn-small btn-download" href="{% url 'download_document' share.document.id %}" aria-label="Download {{ share.document.title }}">Download</a>
-                    {% endif %}
+                    <div class="inline-actions">
+                        <a class="btn btn-small btn-soft" href="{% url 'view_document' share.document.id %}" target="_blank" rel="noopener" aria-label="View {{ share.document.title }} (opens in a new tab)">View</a>
+                        {% if share.permission == "download" %}
+                        <a class="btn btn-small btn-outline" href="{% url 'download_document' share.document.id %}" aria-label="Download {{ share.document.title }}">Download</a>
+                        {% endif %}
+                    </div>
                 </td>
             </tr>
         {% endfor %}
@@ -52,9 +55,18 @@
     </div>
     {% include "includes/pagination.html" %}
     {% elif query %}
-    <p class="muted">No shared documents match "{{ query }}".</p>
+    <div class="empty-state">
+        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></div>
+        <h3>No results found</h3>
+        <p>No shared documents match "{{ query }}".</p>
+        <a class="btn btn-outline" href="{% url 'shared_documents' %}">Clear search</a>
+    </div>
     {% else %}
-    <p class="muted">Nothing has been shared with you yet.</p>
+    <div class="empty-state">
+        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51 8.59 10.49"/></svg></div>
+        <h3>Nothing shared yet</h3>
+        <p>When someone shares a document with you, it will show up here.</p>
+    </div>
     {% endif %}
 </div>
 {% endblock %}
