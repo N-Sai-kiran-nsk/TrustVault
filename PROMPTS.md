@@ -289,3 +289,38 @@ and `audit`.
 live on Render (`/healthz/`, `/accounts/login/`, `/accounts/register/`, and `404`).
 
 **Commits:** [`6274048`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/6274048) — *feat(ui): accessibility semantics, form error links, and branded error pages* · [`2521590`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/2521590) — *feat(documents): add search, pagination, and UI/error page tests*
+
+---
+
+## 2026-12-07 - Real email auth, OTP/password recovery, peer recovery, and UI redesign
+
+**Asked:** "why is this file name d reset your trustvault password there.Delete that and implement real email supporting sysytem to verify user records through emails.And also if user forgets his password.Enable him to reset the password with OTP and also by peer authentication.Also change the UI completely with good functionalities and accessibility for all age groups handling and homepage should be smooth rolled and attractive for the users with all functionalities included.And include transitions and animations for users guidance as well.The complete project should be simple and clear to the audience and should be in a way that evryone could handle this easily."
+
+**Follow-up:** "commit these changes and push as there is a tracking of commit history. and update prompts, which I have used till now before committing it to github." (shared the `accounts_peerrecoveryrequest` missing-table traceback from running the server before applying migrations.)
+
+**What was found / fixed:**
+- `Reset your TrustVault password` (workspace root and project root) was a stray file containing `TrustVault\accounts\templates\accounts\password_reset_subject.txt` (likely from a bad shell redirect). Both copies were deleted; the real subject template remains at `accounts/templates/accounts/password_reset_subject.txt`.
+
+**Produced:**
+- Real email verification / login 2FA / password-reset OTP support wired through Django email backends (`config/settings.py`, `.env.example`, `accounts/email_backends.py`, `accounts/otp.py`, `accounts/backends.py`). SMTP is used when configured; console fallback remains for local dev.
+- Password reset hub with three options: email code (OTP), email link (existing token flow), and peer/trusted-contact recovery (`accounts/forms.py`, `accounts/views.py`, `accounts/urls.py`, new templates under `accounts/templates/accounts/`).
+- OTP password reset validates the new password before consuming the code and does not leak account existence.
+- Peer recovery: `TrustedContact` and `PeerRecoveryRequest` models + migration (`accounts/models.py`, `accounts/migrations/0002_peer_recovery.py`), trusted-contact management/approval pages, and an approval-gated password reset flow.
+- Full UI redesign (`templates/base.html`, auth/document/audit/error templates, form include) with clearer plain language, larger targets, labels/help/errors, skip link/focus-visible/ARIA/live regions, responsive layout, and subtle reduced-motion-safe animations.
+- Test compatibility updates for new auth defaults (`tests/test_hardening.py`); email-auth tests added (`tests/test_email_auth.py`).
+
+**What was wrong:**
+- `password_reset_hub` POST compatibility for legacy password-reset tests did not redirect as expected after the hub refactor.
+- Unverified-user login was not safely reachable when the backend rejected inactive users; OTP verification/login 2FA lacked throttling and audit logging for failed guesses.
+- The 0002 peer-recovery migration index names drifted from Django's generated names (`makemigrations --check --dry-run` reported a rename).
+- Error templates still had mojibake apostrophes and `500.html` depended on `base.html` context.
+- Peer recovery allowed account/contact enumeration and lacked request throttling/session binding; approvals were not audit logged.
+
+**What I did instead:**
+- Made `password_reset_hub` delegate POSTs to the safe Django reset view, fixed reset tests to use the explicit email-reset endpoint and added a hub smoke test.
+- Added safe inactive-user password-match handling, OTP throttle/audit logging, safe defaults for `REQUIRE_EMAIL_VERIFICATION`/`REQUIRE_LOGIN_2FA` (`False` unless explicitly enabled), and neutral peer-recovery responses with session-bound confirmation.
+- Aligned `0002_peer_recovery.py` index names, fixed template encoding/404 auth-aware CTA, made `500.html` standalone, and added focused tests for the new auth/recovery paths.
+
+**Notes:** New migrations must be applied (`python manage.py migrate`). The reported `no such table: accounts_peerrecoveryrequest` traceback was caused by running the server before applying the new accounts migrations.
+
+**Commits:** [`f99cd35`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/f99cd35) - *feat(accounts): add email OTP and peer recovery auth flows* ? [`ffda5a8`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/ffda5a8) - *feat(documents): add expiring shares and sharing UX updates* ? [`7d0133f`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/7d0133f) - *feat(ui): improve audit tools and accessibility polish*

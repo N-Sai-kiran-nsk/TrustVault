@@ -205,3 +205,18 @@ attempts are throttled per IP/username to slow online guessing.
   admin access.
 - Files are limited to PDF/PNG/JPG/TXT up to 10 MB; content is type-checked but
   not antivirus-scanned.
+
+
+## Email / OTP configuration
+
+Email verification and login 2FA are **off by default** for safe local/demo deployment (`REQUIRE_EMAIL_VERIFICATION=False`, `REQUIRE_LOGIN_2FA=False`). Enable them explicitly when SMTP is configured.
+
+Relevant env vars:
+
+- `REQUIRE_EMAIL_VERIFICATION` / `REQUIRE_LOGIN_2FA` - enable email verification / login OTP (default `False`)
+- `EMAIL_BACKEND` - `smtp`, `console`, or `locmem`
+- `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`
+- `DEFAULT_FROM_EMAIL`, `EMAIL_TIMEOUT`
+- `EMAIL_OTP_RESEND_SECONDS`, `EMAIL_OTP_MAX_ATTEMPTS`, `EMAIL_VERIFY_TTL_MINUTES`, `LOGIN_2FA_TTL_MINUTES`
+
+Password reset supports email-link, email-code OTP, and trusted-contact peer recovery (approval required before password change).

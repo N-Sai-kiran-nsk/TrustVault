@@ -293,3 +293,15 @@ python manage.py test
   permission check may finish after a concurrent revoke commits. Every *new*
   request after the revoke fails; closing the last few milliseconds would need
   per-document locking around the stream.
+
+
+## Email OTP and peer recovery
+
+| Threat | Mitigation | Residual risk |
+| --- | --- | --- |
+| OTP brute force | OTPs are hashed, expire, have max-attempt limits, and verification/login endpoints are cache-throttled and audit failed attempts. | Shared cache should be used in multi-instance production. |
+| Account enumeration (reset/recovery) | Password reset and peer recovery return neutral responses; inactive-user login only diverts after a correct password match. | Timing differences may remain at infrastructure layers. |
+| Peer recovery abuse | Recovery requests are throttled, neutral, session-bound for confirmation, time-limited, and require trusted-contact approval. Approval/reset actions are audit logged. | A compromised trusted contact can approve a malicious request; users must choose trusted contacts carefully. |
+| Email delivery failure / misconfiguration | Email verification and login 2FA default to off unless explicitly enabled; SMTP failures are handled with generic user messaging. | Operators must configure SMTP correctly before enabling required email auth. |
+| CSV formula injection in audit export | CSV export prefixes dangerous leading characters (`=`, `+`, `-`, `@`). | Spreadsheet tools may still interpret data unusually; export is admin/owner scoped. |
+| Stale share access | Shares can expire (`expires_at`) and expired grants are denied by server-side permission checks. | Existing sessions/tokens are not used; access is checked per request. |
