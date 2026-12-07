@@ -1,24 +1,31 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block title %}Recovery approvals{% endblock %}
+{% block page_heading %}Recovery approvals{% endblock %}
 {% block content %}
 <div class="page-header">
     <div>
-        <h1>Recovery requests</h1>
-        <p class="muted">If someone who trusts you asked for account recovery, their request will appear here. Only approve requests you recognize.</p>
+        <p class="eyebrow">Peer verification</p>
+        <h1 class="page-title">Recovery requests</h1>
+        <p>If someone who trusts you asked for account recovery, their request will appear here. Only approve requests you recognize.</p>
     </div>
     <a class="btn btn-outline" href="{% url 'trusted_contacts' %}">Manage trusted contacts</a>
 </div>
 
 <div class="card">
-    <h2>Pending approvals</h2>
+    <div class="card-header">
+        <div>
+            <h2>Pending approvals</h2>
+            <p>Confirm only when you have verified the person asked for help.</p>
+        </div>
+    </div>
     {% if pending_requests %}
     <div class="table-wrap">
         <table>
-            <caption>Recovery requests waiting for your approval</caption>
+            <caption class="sr-only">Recovery requests waiting for your approval</caption>
             <thead>
                 <tr>
                     <th scope="col">Account</th>
-                    <th scope="col">Requested</th>
+                    <th scope="col">Requested (UTC)</th>
                     <th scope="col">Status</th>
                     <th scope="col"><span class="sr-only">Action</span></th>
                 </tr>
@@ -27,7 +34,7 @@
                 {% for req in pending_requests %}
                 <tr>
                     <td><strong>{{ req.owner.username }}</strong></td>
-                    <td class="muted">{{ req.created_at|date:"M j, Y, g:i a" }}</td>
+                    <td class="muted num">{{ req.created_at|date:"Y-m-d H:i" }} UTC</td>
                     <td><span class="status-pill pending"><span class="status-dot" aria-hidden="true"></span>Pending</span></td>
                     <td>
                         <form method="post" action="{% url 'approve_recovery' req.token %}" data-confirm="Approve recovery for {{ req.owner.username }}? Only do this if you are sure they asked for help.">
@@ -42,15 +49,15 @@
     </div>
     {% else %}
     <div class="empty-state">
-        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg></div>
+        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg></div>
         <h3>No pending requests</h3>
         <p>When someone you trust needs help recovering their account, you’ll see it here.</p>
     </div>
     {% endif %}
 </div>
 
-<div class="info-banner warn">
-    <span class="info-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></svg></span>
+<div class="info-banner warn mt-4">
+    <svg class="info-banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></svg>
     <div><strong>Important:</strong> Only approve a request if you know the person and are sure they asked for help. If you didn’t expect a request, do not approve it.</div>
 </div>
 {% endblock %}

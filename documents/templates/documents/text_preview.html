@@ -1,21 +1,21 @@
 {% extends "base.html" %}
 {% block title %}{{ document.title }} (preview){% endblock %}
+{% block page_heading %}Document preview{% endblock %}
 {% block content %}
-<p class="small"><a href="{% url 'document_detail' document.id %}">&larr; Back to document</a></p>
+<p class="small mb-4"><a href="{% url 'document_detail' document.id %}">&larr; Back to document</a></p>
 
 <div class="card">
-    <h1 style="margin-bottom:6px;">{{ document.title }}</h1>
-    <p class="muted small">
-        View-only preview. Downloading the original file is disabled for your
-        access level.
-    </p>
+    <div class="card-header">
+        <div>
+            <h1 class="page-title">{{ document.title }}</h1>
+            <p>View-only preview. Downloading the original file is disabled for your access level.</p>
+        </div>
+    </div>
 
     {% if truncated %}
-    <p class="muted small">
-        This preview is truncated at 200,000 characters.
-    </p>
+    <p class="muted small mb-4">This preview is truncated at 200,000 characters.</p>
     {% endif %}
 
-    <pre style="white-space:pre-wrap; overflow-wrap:anywhere; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:16px; margin:0;">{{ text }}</pre>
+    <pre class="text-preview">{{ text }}</pre>
 </div>
 {% endblock %}

@@ -1,14 +1,16 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block title %}My Documents{% endblock %}
+{% block page_heading %}My Documents{% endblock %}
 {% block content %}
 <div class="page-header">
     <div>
-        <h1>My Documents</h1>
-        <p class="muted">Your private files. You control who can see or download them.</p>
+        <p class="eyebrow">Owned files</p>
+        <h1 class="page-title">My Documents</h1>
+        <p>Your private files. You control who can view or download them.</p>
     </div>
     <a href="{% url 'upload_document' %}" class="btn">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
-        Upload document
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16V4M8 8l4-4 4 4"/><path d="M4 20h16"/></svg>
+        <span>Upload document</span>
     </a>
 </div>
 
@@ -18,10 +20,12 @@
             <label for="q">Search your documents</label>
             <input id="q" type="search" name="q" value="{{ query }}" placeholder="Search by title or filename">
         </div>
-        <button type="submit" class="btn btn-small">Search</button>
-        {% if query %}
-        <a href="{% url 'my_documents' %}" class="btn btn-small btn-outline">Clear</a>
-        {% endif %}
+        <div class="inline-actions">
+            <button type="submit" class="btn btn-small">Search</button>
+            {% if query %}
+            <a href="{% url 'my_documents' %}" class="btn btn-small btn-outline">Clear</a>
+            {% endif %}
+        </div>
     </form>
 
     {% if page_obj.object_list %}
@@ -33,7 +37,7 @@
                 <th scope="col">Title</th>
                 <th scope="col">File</th>
                 <th scope="col">Shared with</th>
-                <th scope="col">Uploaded</th>
+                <th scope="col">Uploaded (UTC)</th>
                 <th scope="col">Actions</th>
             </tr>
         </thead>
@@ -43,9 +47,9 @@
                 <td><a href="{% url 'document_detail' doc.id %}" style="font-weight:700;">{{ doc.title }}</a></td>
                 <td class="muted small">{{ doc.original_filename }}</td>
                 <td class="muted">{{ doc.shares.count }} {{ doc.shares.count|pluralize:"person,people" }}</td>
-                <td class="muted small">{{ doc.uploaded_at|date:"M j, Y" }}</td>
+                <td class="muted small"><span class="num">{{ doc.uploaded_at|date:"Y-m-d H:i" }}</span> UTC</td>
                 <td>
-                    <div class="inline-actions">
+                    <div class="table-actions">
                         <a class="btn btn-small btn-soft" href="{% url 'view_document' doc.id %}" target="_blank" rel="noopener" aria-label="View {{ doc.title }} (opens in a new tab)">View</a>
                         <a class="btn btn-small btn-outline" href="{% url 'document_detail' doc.id %}" aria-label="Manage {{ doc.title }}">Manage</a>
                     </div>
@@ -58,14 +62,14 @@
     {% include "includes/pagination.html" %}
     {% elif query %}
     <div class="empty-state">
-        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></div>
+        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></div>
         <h3>No results found</h3>
         <p>No documents match "{{ query }}". Try a different search.</p>
         <a class="btn btn-outline" href="{% url 'my_documents' %}">Clear search</a>
     </div>
     {% else %}
     <div class="empty-state">
-        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg></div>
+        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg></div>
         <h3>No documents yet</h3>
         <p>Upload your first document. It stays private until you share it.</p>
         <a class="btn" href="{% url 'upload_document' %}">Upload a document</a>

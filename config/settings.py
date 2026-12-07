@@ -1,6 +1,7 @@
 """Django settings for the TrustVault project."""
 
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -144,7 +145,15 @@ STORAGES = {
         'BACKEND': 'django.core.files.storage.FileSystemStorage',
     },
     'staticfiles': {
-        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+        'BACKEND': (
+            # Manifest + compression is correct for production (Render runs
+            # `collectstatic` during build), but it hard-fails with
+            # `Missing staticfiles manifest entry` while running tests or any
+            # DEBUG=True request where no manifest has been built yet.
+            'whitenoise.storage.CompressedManifestStaticFilesStorage'
+            if not DEBUG and 'test' not in sys.argv
+            else 'django.contrib.staticfiles.storage.StaticFilesStorage'
+        ),
     },
 }
 

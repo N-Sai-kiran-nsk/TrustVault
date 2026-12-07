@@ -1,24 +1,17 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block title %}Access denied{% endblock %}
 {% block page_heading %}Access denied{% endblock %}
 {% block content %}
-<div class="card" style="max-width:720px;margin:24px auto;text-align:center;padding:40px 28px;">
-    <div class="empty-icon" style="background:var(--danger-pale);color:var(--danger);" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m8 8 8 8M16 8l-8 8"/></svg></div>
-    <p class="eyebrow" style="color:var(--danger);">Error 403</p>
-    <h1 class="page-title" style="margin-bottom:10px;">Access denied</h1>
-    <p class="muted" style="max-width:520px;margin:0 auto;">You don’t have permission to do that, or your session expired. If you were submitting a form, go back and try again.</p>
+<div class="card" style="max-width:640px;margin:40px auto;text-align:center;padding:44px 30px;">
+    <div class="empty-icon" style="background:var(--danger-pale);color:var(--danger);" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg></div>
+    <h1 class="page-title mb-4">Access denied</h1>
+    <p class="muted">You don't have permission to do that, or your security token expired. Please go back and try again.</p>
     <div class="form-actions" style="justify-content:center;">
-        <a class="btn" href="{% url 'dashboard' %}">Go to dashboard</a>
-        <a class="btn btn-outline" href="{% url 'login' %}">Sign in</a>
+        {% if user.is_authenticated %}
+        <a class="btn" href="{% url 'dashboard' %}">Back to dashboard</a>
+        {% else %}
+        <a class="btn" href="{% url 'login' %}">Go to sign in</a>
+        {% endif %}
     </div>
 </div>
 {% endblock %}
-{% block main %}{% if not user.is_authenticated %}
-<div class="auth-card" style="text-align:center;">
-    <div class="empty-icon" style="background:var(--danger-pale);color:var(--danger);" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m8 8 8 8M16 8l-8 8"/></svg></div>
-    <p class="eyebrow" style="color:var(--danger);">Error 403</p>
-    <h1 style="margin-bottom:10px;font-size:28px;">Access denied</h1>
-    <p class="muted">You don’t have permission to do that, or your session expired. If you were submitting a form, sign in and try again.</p>
-    <div class="form-actions" style="justify-content:center;"><a class="btn" href="{% url 'login' %}">Sign in</a></div>
-</div>
-{% endif %}{% endblock %}

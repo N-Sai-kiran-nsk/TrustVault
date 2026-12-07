@@ -1,31 +1,29 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block title %}{{ document.title }} (preview){% endblock %}
+{% block page_heading %}Document preview{% endblock %}
 {% block content %}
-<p class="small"><a href="{% url 'document_detail' document.id %}">&larr; Back to document</a></p>
+<p class="small mb-4"><a href="{% url 'document_detail' document.id %}">&larr; Back to document</a></p>
 
 <div class="card">
-    <h1 style="margin-bottom:6px;">{{ document.title }}</h1>
-    <p class="muted small">
-        View-only preview. Downloading the original file is disabled for your access level; pages are rendered and watermarked for you.
-    </p>
-
-    <div style="position:relative; display:inline-block; max-width:100%;">
-        <img src="{% url 'preview_page' document.id page %}"
-             alt="Page {{ page }} of {{ page_count }}"
-             style="max-width:100%; height:auto; display:block; border:1px solid #e5e7eb; border-radius:10px; background:#fff;">
-        <div aria-hidden="true"
-             style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; transform:rotate(-25deg); font-size:clamp(18px,3vw,40px); color:rgba(15,23,42,0.14); font-weight:700; pointer-events:none; white-space:nowrap; overflow:hidden;">
-            {{ watermark }} &middot; TrustVault
+    <div class="card-header">
+        <div>
+            <h1 class="page-title">{{ document.title }}</h1>
+            <p>View-only preview. Downloading the original file is disabled for your access level; pages are rendered and watermarked for you.</p>
         </div>
     </div>
 
-    <nav class="pagination" aria-label="Preview pages" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px;">
+    <div class="preview-frame">
+        <img class="preview-img" src="{% url 'preview_page' document.id page %}" alt="Page {{ page }} of {{ page_count }}">
+        <div class="preview-watermark" aria-hidden="true">{{ watermark }} &middot; TrustVault</div>
+    </div>
+
+    <nav class="pagination" aria-label="Preview pages">
         {% if page > 1 %}
             <a class="btn btn-small btn-outline" rel="prev" href="?page={{ page|add:'-1' }}">&larr; Previous</a>
         {% else %}
             <span class="btn btn-small btn-outline" aria-disabled="true" style="opacity:.5;pointer-events:none;">&larr; Previous</span>
         {% endif %}
-        <span class="muted small">Page {{ page }} of {{ page_count }}</span>
+        <span class="muted small num">Page {{ page }} of {{ page_count }}</span>
         {% if page < page_count %}
             <a class="btn btn-small btn-outline" rel="next" href="?page={{ page|add:'1' }}">Next &rarr;</a>
         {% else %}

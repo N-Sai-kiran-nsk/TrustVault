@@ -1,19 +1,23 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block title %}{{ document.title }}{% endblock %}
+{% block page_heading %}Document details{% endblock %}
 {% block content %}
-<p class="small" style="margin-bottom:18px;"><a href="{% url 'my_documents' %}">&larr; Back to My documents</a></p>
+<p class="small mb-4"><a href="{% url 'my_documents' %}">&larr; Back to My Documents</a></p>
 
-<div class="page-header" style="margin-bottom:20px;">
+<div class="page-header">
     <div>
-        <h1 style="margin-bottom:8px;">{{ document.title }}</h1>
-        <p class="muted" style="margin:0;">
-            {{ document.original_filename }} &middot; {{ document.file_size|filesizeformat }} &middot; Uploaded {{ document.uploaded_at|date:"M j, Y, g:i a" }} by {{ document.owner.username }}
+        <p class="eyebrow">Private document</p>
+        <h1 class="page-title">{{ document.title }}</h1>
+        <p>
+            {{ document.original_filename }} &middot; <span class="num">{{ document.file_size|filesizeformat }}</span> &middot;
+            Uploaded <span class="num">{{ document.uploaded_at|date:"Y-m-d H:i" }}</span> UTC by {{ document.owner.username }}
         </p>
-        <p style="margin:10px 0 0;">
-            <span class="muted small">Your access:</span>
-            <span class="badge {% if permission == 'owner' %}badge-owner{% else %}badge-{{ permission }}{% endif %}">{{ permission|capfirst }}</span>
-        </p>
-        {% if can_manage %}<p style="margin:10px 0 0;"><a class="btn btn-small btn-outline" href="{% url 'audit_logs' %}?document={{ document.id }}">View document audit trail</a></p>{% endif %}
+        <div class="chip-row mt-2">
+            <span class="badge {% if permission == 'owner' %}badge-owner{% else %}badge-{{ permission }}{% endif %}">Your access: {{ permission|capfirst }}</span>
+            {% if can_manage %}
+            <a class="btn btn-small btn-outline" href="{% url 'audit_logs' %}?document={{ document.id }}">View document audit trail</a>
+            {% endif %}
+        </div>
     </div>
     <div class="inline-actions">
         <a class="btn" href="{% url 'view_document' document.id %}" target="_blank" rel="noopener" aria-label="View {{ document.title }} (opens in a new tab)">View</a>
@@ -25,12 +29,16 @@
 
 {% if can_manage %}
 <div class="card">
-    <h2>Share this document</h2>
-    <p class="muted small" style="margin-bottom:18px;">Choose a person and the access level. You can change or remove access at any time.</p>
-    <form method="post" action="{% url 'share_document' document.id %}">
+    <div class="card-header">
+        <div>
+            <h2>Share this document</h2>
+            <p>Choose a user and access level. You can update or remove access at any time.</p>
+        </div>
+    </div>
+    <form method="post" action="{% url 'share_document' document.id %}" novalidate>
         {% csrf_token %}
         {% if share_form.non_field_errors %}
-        <div class="errorlist" role="alert" style="margin-bottom:12px;">
+        <div class="errorlist mb-4" role="alert">
             {% for error in share_form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
         </div>
         {% endif %}
@@ -39,29 +47,43 @@
             <div>{% include "includes/form_field.html" with field=share_form.permission %}</div>
             <div>{% include "includes/form_field.html" with field=share_form.expires_in %}</div>
             <div class="form-field share-submit">
-                <label aria-hidden="true" style="visibility:hidden;">Action</label>
                 <button type="submit" class="btn">Share</button>
             </div>
         </div>
     </form>
-    <p class="form-note" style="margin-top:0;"><strong>View</strong> lets someone read the document. <strong>Download</strong> also lets them save a copy.</p>
+    <p class="form-note"><strong>View</strong> opens a watermarked preview only. <strong>Download</strong> also allows saving the original file.</p>
 </div>
 
 <div class="card">
-    <h2>People with access</h2>
+    <div class="card-header">
+        <div>
+            <h2>People with access</h2>
+            <p>Active and scheduled grants for this document.</p>
+        </div>
+    </div>
     {% if shares %}
     <div class="table-wrap">
     <table>
         <caption class="sr-only">People with access to this document</caption>
         <thead>
-            <tr><th scope="col">User</th><th scope="col">Permission</th><th scope="col">Expires</th><th scope="col">Granted by</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+            <tr><th scope="col">User</th><th scope="col">Permission</th><th scope="col">Expires (UTC)</th><th scope="col">Granted by</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
         {% for share in shares %}
             <tr>
                 <td><strong>{{ share.user.username }}</strong></td>
                 <td><span class="badge badge-{{ share.permission }}">{{ share.get_permission_display }}</span></td>
-                <td class="muted small">{% if share.expires_at %}{{ share.expires_at|date:"M j, Y, g:i a" }}{% else %}Never{% endif %}</td>
+                <td class="muted small">
+                    {% if share.expires_at %}
+                        {% if share.is_expired %}
+                            <span class="badge badge-warn">Expired</span>
+                        {% else %}
+                            <span class="num">{{ share.expires_at|date:"Y-m-d H:i" }}</span> UTC
+                        {% endif %}
+                    {% else %}
+                        Never
+                    {% endif %}
+                </td>
                 <td class="muted small">{{ share.shared_by.username|default:"-" }}</td>
                 <td>
                     <form method="post" action="{% url 'revoke_document' document.id %}" data-confirm="Remove access for {{ share.user.username }}? They will no longer be able to open this document.">
@@ -76,17 +98,21 @@
     </table>
     </div>
     {% else %}
-    <div class="empty-state" style="padding:28px 16px;">
-        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+    <div class="empty-state">
+        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
         <h3>Private to you</h3>
         <p>This document is not shared with anyone right now.</p>
     </div>
     {% endif %}
 </div>
 
-<div class="card" style="border-color:#f1d2d5;">
-    <h2 style="color:#a3323f;">Danger zone</h2>
-    <p class="muted small">Deleting this document removes the file and all shared access. This cannot be undone.</p>
+<div class="card" style="border-color:var(--danger-border);">
+    <div class="card-header">
+        <div>
+            <h2 style="color:var(--danger);">Danger zone</h2>
+            <p>Deleting this document removes the stored file and revokes every share. This cannot be undone.</p>
+        </div>
+    </div>
     <form method="post" action="{% url 'delete_document' document.id %}" data-confirm="Delete this document permanently? This cannot be undone.">
         {% csrf_token %}
         <button type="submit" class="btn btn-danger">Delete document</button>
@@ -94,4 +120,3 @@
 </div>
 {% endif %}
 {% endblock %}
-

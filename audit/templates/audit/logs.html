@@ -1,22 +1,24 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block title %}Audit Log{% endblock %}
+{% block page_heading %}Audit Log{% endblock %}
 {% block content %}
 <div class="page-header">
     <div>
-        <h1>Audit Log</h1>
-        <p class="muted">A record of important actions like uploads, sharing, access, and sign-ins. Entries are tamper-evident.</p>
+        <p class="eyebrow">Tamper-evident record</p>
+        <h1 class="page-title">Audit Log</h1>
+        <p>A hash-chained record of uploads, sharing, revocations, access events, and sign-ins.</p>
     </div>
 </div>
 
 {% if chain_ok %}
-<div class="card" role="status" style="border-left:4px solid #2a9a7a; padding:18px 22px; background:#f6fbf9;">
-    <strong style="color:#1a6a53;">Integrity verified.</strong>
-    <span class="muted"> All {{ total }} entries are linked correctly.</span>
+<div class="info-banner ok mb-4" role="status">
+    <svg class="info-banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
+    <div><strong>Integrity verified.</strong> All <span class="num">{{ total }}</span> entries link cleanly in the hash chain.</div>
 </div>
 {% else %}
-<div class="card" role="alert" style="border-left:4px solid #c42b3b; padding:18px 22px; background:#fff8f8;">
-    <strong style="color:#a82e3a;">Warning: audit chain issue at entry #{{ broken_at }}.</strong>
-    <span class="muted"> The record may have been tampered with.</span>
+<div class="info-banner danger mb-4" role="alert">
+    <svg class="info-banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5M12 15h.01"/></svg>
+    <div><strong>Warning: audit chain issue at entry #{{ broken_at }}.</strong> The record may have been tampered with.</div>
 </div>
 {% endif %}
 
@@ -38,7 +40,7 @@
         {% if selected_document %}
         <input type="hidden" name="document" value="{{ selected_document }}">
         {% endif %}
-        <div class="inline-actions" style="padding-bottom:2px;">
+        <div class="inline-actions">
             <button type="submit" class="btn btn-small">Filter</button>
             <button type="submit" name="export" value="csv" class="btn btn-small btn-outline">Export CSV</button>
             {% if selected_action or selected_document or query %}
@@ -65,8 +67,8 @@
         <tbody>
         {% for entry in page.object_list %}
             <tr>
-                <td class="muted small">{{ entry.id }}</td>
-                <td class="muted small">{{ entry.timestamp|date:"M j, Y, H:i:s" }}</td>
+                <td class="muted small num">{{ entry.id }}</td>
+                <td class="muted small num">{{ entry.timestamp|date:"Y-m-d H:i:s" }}</td>
                 <td>{{ entry.actor_username|default:"-" }}</td>
                 <td>
                     <span class="badge {% if entry.action == 'access_denied' or entry.action == 'login_failed' %}badge-danger{% elif entry.action == 'delete' or entry.action == 'revoke' %}badge-warn{% elif entry.action == 'upload' or entry.action == 'share' or entry.action == 'recovery_approved' or entry.action == 'password_reset' %}badge-ok{% else %}badge-view{% endif %}">{{ entry.get_action_display }}</span>
@@ -81,7 +83,7 @@
                     {% endif %}
                 </td>
                 <td class="muted small">{{ entry.target_username|default:"-" }}</td>
-                <td class="muted small" title="{{ entry.entry_hash }}"><code style="font-size:11px;">{{ entry.entry_hash|slice:":10" }}&hellip;</code></td>
+                <td class="muted small" title="{{ entry.entry_hash }}"><code class="mono">{{ entry.entry_hash|slice:":10" }}&hellip;</code></td>
             </tr>
         {% endfor %}
         </tbody>
@@ -89,11 +91,11 @@
     </div>
 
     {% if page.paginator.num_pages > 1 %}
-    <nav class="pagination" aria-label="Pagination" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:18px;">
+    <nav class="pagination" aria-label="Pagination">
         {% if page.has_previous %}
         <a class="btn btn-small btn-outline" rel="prev" href="?page={{ page.previous_page_number }}{% if selected_action %}&amp;action={{ selected_action|urlencode }}{% endif %}{% if selected_document %}&amp;document={{ selected_document|urlencode }}{% endif %}{% if query %}&amp;q={{ query|urlencode }}{% endif %}">Previous</a>
         {% endif %}
-        <span class="muted small">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+        <span class="muted small num">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
         {% if page.has_next %}
         <a class="btn btn-small btn-outline" rel="next" href="?page={{ page.next_page_number }}{% if selected_action %}&amp;action={{ selected_action|urlencode }}{% endif %}{% if selected_document %}&amp;document={{ selected_document|urlencode }}{% endif %}{% if query %}&amp;q={{ query|urlencode }}{% endif %}">Next</a>
         {% endif %}
@@ -101,11 +103,10 @@
     {% endif %}
     {% else %}
     <div class="empty-state">
-        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg></div>
+        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg></div>
         <h3>No audit entries found</h3>
         <p>{% if query or selected_action or selected_document %}Try clearing filters.{% else %}Activity will appear here as you use TrustVault.{% endif %}</p>
     </div>
     {% endif %}
 </div>
 {% endblock %}
-

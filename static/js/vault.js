@@ -1,4 +1,4 @@
-﻿(() => {
+(() => {
   const root = document.documentElement;
   root.classList.remove('no-js');
 
@@ -56,12 +56,41 @@
     wrap.appendChild(btn);
   });
 
+  const dialog = document.getElementById('confirm-dialog');
+  const dialogMsg = document.getElementById('confirm-dialog-message');
+  const dialogAccept = document.getElementById('confirm-dialog-accept');
+  let pendingForm = null;
+  let lastTrigger = null;
+
   document.querySelectorAll('form[data-confirm]').forEach((form) => {
     form.addEventListener('submit', (e) => {
+      if (form.dataset.confirmed === 'true') return;
       const msg = form.getAttribute('data-confirm') || 'Are you sure?';
-      if (!window.confirm(msg)) e.preventDefault();
+      if (dialog && typeof dialog.showModal === 'function' && dialogMsg) {
+        e.preventDefault();
+        pendingForm = form;
+        lastTrigger = document.activeElement;
+        dialogMsg.textContent = msg;
+        dialog.showModal();
+        dialogAccept && dialogAccept.focus();
+      } else if (!window.confirm(msg)) {
+        e.preventDefault();
+      }
     });
   });
+  if (dialog) {
+    dialog.addEventListener('close', () => {
+      if (dialog.returnValue === 'ok' && pendingForm) {
+        pendingForm.dataset.confirmed = 'true';
+        if (pendingForm.requestSubmit) pendingForm.requestSubmit();
+        else pendingForm.submit();
+      } else if (lastTrigger && typeof lastTrigger.focus === 'function') {
+        lastTrigger.focus();
+      }
+      pendingForm = null;
+      lastTrigger = null;
+    });
+  }
 
   const otp = document.getElementById('id_code');
   if (otp) {
