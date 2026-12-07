@@ -15,6 +15,22 @@ services:
         sync: false
       - key: DJANGO_CSRF_TRUSTED_ORIGINS
         sync: false
+      - key: REQUIRE_EMAIL_VERIFICATION
+        value: 'False'
+      - key: REQUIRE_LOGIN_2FA
+        value: 'False'
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_PORT
+        value: '587'
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+      - key: EMAIL_USE_TLS
+        value: 'True'
+      - key: DEFAULT_FROM_EMAIL
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: SUPABASE_URL

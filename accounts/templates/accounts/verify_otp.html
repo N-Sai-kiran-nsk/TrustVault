@@ -1,0 +1,68 @@
+﻿{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<div class="auth-shell">
+    <section class="auth-aside" aria-label="Verification help">
+        <div class="auth-aside-inner reveal">
+            <p class="eyebrow">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="m22 6-10 7L2 6"/></svg>
+                One more step
+            </p>
+            <h1>Check your email<br>for a code.</h1>
+            <p class="lead">We use a short security code to confirm it’s really you. This keeps your account and documents safe.</p>
+            <ul class="trust-list">
+                <li>
+                    <span class="tl-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span>
+                    <span><strong>Codes expire quickly</strong>For your safety, codes only work for a short time.</span>
+                </li>
+                <li>
+                    <span class="tl-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/></svg></span>
+                    <span><strong>Didn’t get it?</strong>You can request a new code after a short wait.</span>
+                </li>
+            </ul>
+        </div>
+    </section>
+
+    <section class="auth-main" aria-label="Code verification form">
+        <div class="auth-card reveal reveal-d1">
+            {% if messages %}
+            <ul class="messages" role="status" aria-live="polite" aria-atomic="true">
+                {% for message in messages %}
+                <li class="{{ message.tags }}">{{ message }}</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+
+            <div class="auth-card-header">
+                <h2>{{ heading }}</h2>
+                <p>{{ message }}</p>
+            </div>
+
+            <form method="post" novalidate>
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                <div class="errorlist" role="alert" style="margin-bottom:16px;">
+                    {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+                </div>
+                {% endif %}
+                {% for field in form %}
+                    {% include "includes/form_field.html" with field=field %}
+                {% endfor %}
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-block">Verify code</button>
+                </div>
+            </form>
+
+            <form method="post" action="{{ resend_action }}" style="margin-top:14px;" data-resend-seconds="{{ resend_seconds|default:60 }}">
+                {% csrf_token %}
+                <input type="hidden" name="resend" value="1">
+                <p class="small muted" data-resend-label style="margin:0 0 10px;" aria-live="polite"></p>
+                <button type="submit" class="btn btn-outline btn-block" data-resend-button>Send a new code</button>
+            </form>
+            <script>document.addEventListener('DOMContentLoaded',function(){var c=document.getElementById('id_code'); if(c){ c.focus(); c.setAttribute('inputmode','numeric'); }});</script>
+
+            <p class="auth-alt"><a href="{% url 'login' %}">Back to sign in</a></p>
+        </div>
+    </section>
+</div>
+{% endblock %}

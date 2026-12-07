@@ -152,11 +152,47 @@ MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 
-# Email (console backend for local development / audit notifications)
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+# Email ------------------------------------------------------------------
+# Console by default (prints reset links to server terminal).
+# Set EMAIL_HOST + credentials and EMAIL_BACKEND=smtp (or leave unset) for real mail.
+_email_backend = os.getenv('EMAIL_BACKEND', '').strip()
+_backend_aliases = {
+    'console': 'django.core.mail.backends.console.EmailBackend',
+    'smtp': 'django.core.mail.backends.smtp.EmailBackend',
+    'locmem': 'django.core.mail.backends.locmem.EmailBackend',
+    'fallback': 'accounts.email_backends.FallbackEmailBackend',
+}
+EMAIL_HOST = os.getenv('EMAIL_HOST', '').strip()
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '').strip()
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '').strip()
+EMAIL_USE_TLS = env_bool('EMAIL_USE_TLS', True)
+EMAIL_USE_SSL = env_bool('EMAIL_USE_SSL', False)
+EMAIL_TIMEOUT = int(os.getenv('EMAIL_TIMEOUT', '15'))
+DEFAULT_FROM_EMAIL = os.getenv(
+    'DEFAULT_FROM_EMAIL',
+    EMAIL_HOST_USER or 'TrustVault <no-reply@trustvault.local>',
+).strip()
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+
+if _email_backend:
+    EMAIL_BACKEND = _backend_aliases.get(_email_backend.lower(), _email_backend)
+elif EMAIL_HOST:
+    # SMTP configured but backend not named explicitly.
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+
+# Common misconfiguration guard: TLS and SSL are mutually exclusive.
+if EMAIL_USE_TLS and EMAIL_USE_SSL:
+    EMAIL_USE_SSL = False
 
 
 # Authentication flow
+AUTHENTICATION_BACKENDS = [
+    'accounts.backends.EmailOrUsernameBackend',
+    'django.contrib.auth.backends.ModelBackend',
+]
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'login'
@@ -166,6 +202,14 @@ LOGIN_THROTTLE_WINDOW = int(os.getenv('LOGIN_THROTTLE_WINDOW', '300'))
 LOGIN_THROTTLE_MAX_ATTEMPTS = int(
     os.getenv('LOGIN_THROTTLE_MAX_ATTEMPTS', '10')
 )
+
+# Email auth / 2FA
+REQUIRE_EMAIL_VERIFICATION = env_bool('REQUIRE_EMAIL_VERIFICATION', False)
+REQUIRE_LOGIN_2FA = env_bool('REQUIRE_LOGIN_2FA', False)
+EMAIL_OTP_RESEND_SECONDS = int(os.getenv('EMAIL_OTP_RESEND_SECONDS', '60'))
+EMAIL_OTP_MAX_ATTEMPTS = int(os.getenv('EMAIL_OTP_MAX_ATTEMPTS', '5'))
+EMAIL_VERIFY_TTL_MINUTES = int(os.getenv('EMAIL_VERIFY_TTL_MINUTES', '30'))
+LOGIN_2FA_TTL_MINUTES = int(os.getenv('LOGIN_2FA_TTL_MINUTES', '10'))
 
 
 # Upload limits (defence in depth; forms also enforce 10 MB)
