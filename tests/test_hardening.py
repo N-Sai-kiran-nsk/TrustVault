@@ -216,7 +216,9 @@ class CsrfEnforcementTests(TestCase):
 
 
 @override_settings(
-    PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher']
+    PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'],
+    REQUIRE_LOGIN_2FA=False,
+    REQUIRE_EMAIL_VERIFICATION=False,
 )
 class LoginThrottleTests(TestCase):
     def setUp(self):
@@ -250,7 +252,9 @@ class LoginThrottleTests(TestCase):
 
 
 @override_settings(
-    PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher']
+    PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'],
+    REQUIRE_LOGIN_2FA=False,
+    REQUIRE_EMAIL_VERIFICATION=False,
 )
 class SafeNextRedirectTests(TestCase):
     def setUp(self):
@@ -264,6 +268,25 @@ class SafeNextRedirectTests(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, reverse('dashboard'))
+
+    @patch('documents.storage.download_bytes', return_value=b'%PDF-1.4 test')
+    def test_expired_share_denies_all_document_endpoints(self, _download):
+        from datetime import timedelta
+        from django.utils import timezone
+        from tests.base import grant, make_document, make_user
+        from documents.models import DocumentShare
+        owner = make_user('ownerx')
+        viewer = make_user('viewerx')
+        doc = make_document(owner, title='expiring')
+        share = grant(doc, viewer, DocumentShare.Permission.DOWNLOAD)
+        share.expires_at = timezone.now() - timedelta(minutes=1)
+        share.save(update_fields=['expires_at'])
+        self.client.force_login(viewer)
+        for name in ('document_detail', 'view_document', 'download_document'):
+            url = reverse(name, args=[doc.id])
+            self.assertEqual(self.client.get(url).status_code, 404, name)
+        self.assertEqual(self.client.get(reverse('preview_page', args=[doc.id, 1])).status_code, 404)
+
 
     def test_internal_next_is_honoured(self):
         response = self.client.post(
