@@ -115,13 +115,14 @@ The security suite lives in `tests/`:
 - `test_revocation.py` – G2 (same URLs fail immediately after revoke).
 - `test_audit.py` – G5 (one entry per action, chain linkage, tamper detection,
   append-only enforcement, end-to-end lifecycle).
-- `test_uploads_and_listing.py` – upload validation, document search, and pagination.
+- `test_uploads_and_listing.py` – upload validation (size, type, UTF-8/NUL bytes, Pillow image verify), document search, and pagination.
 - `test_pages.py` – page smoke checks, form accessibility attributes, and branded 403/404/500 pages.
+- `test_email_auth.py` – email verification, login 2FA OTP, email/OTP reset, and trusted-contact peer recovery flows.
 - `test_hardening.py` – admin read-only enforcement, CSRF enforcement,
   filename sanitisation, ambiguous usernames, invalid ids, view-only image/text
   preview leaks, login throttling, and safe `next` redirects.
 
-Storage calls are mocked, so no network access is required. The suite has **75
+Storage calls are mocked, so no network access is required. The suite has **100
 tests** and runs offline.
 
 ---
@@ -164,7 +165,8 @@ TrustVault/
 │   ├── services.py      # record() + verify_chain()
 │   └── views.py
 ├── config/              # settings, URLs, WSGI, health check
-├── templates/           # base layout
+├── static/              # Obsidian/Cobalt theme CSS (vault.css) and UI JS (vault.js)
+├── templates/           # base workspace shell, brand mark, and error templates
 ├── tests/               # security + functionality test suite
 ├── build.sh / render.yaml / Procfile
 ├── THREATS.md
