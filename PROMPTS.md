@@ -385,7 +385,7 @@ live on Render (`/healthz/`, `/accounts/login/`, `/accounts/register/`, and `404
 
 ---
 
-## 2026-12-07 - Post-deployment password reset email link fix
+## 2026-12-07 - Post-deployment password reset email link fix (`06df096`)
 
 **Asked:** "after deployment password rest link is not working."
 
@@ -393,9 +393,29 @@ live on Render (`/healthz/`, `/accounts/login/`, `/accounts/register/`, and `404
 - Render Free web services block outbound SMTP ports (`25`, `465`, `587`), so Gmail SMTP (`smtp.gmail.com:587`) fails after deployment even though it works locally (and if `EMAIL_HOST` is omitted in Render env vars, Django defaults to `console` backend).
 - Django's `PasswordResetForm.send_mail()` caught transport exceptions internally without re-raising, so `SafePasswordResetView` never caught the failure and still redirected to `"Check your email"` (`password_reset_done`) even when no reset email could be delivered.
 
-**Produced:**
+**Produced (`06df096`):**
 - `accounts/email_backends.py` + `config/settings.py` + `render.yaml` + `.env.example`: Added zero-dependency HTTPS REST email backends (`BrevoEmailBackend` and `ResendEmailBackend` over port `443`) plus auto-selection when `BREVO_API_KEY` or `RESEND_API_KEY` is configured (`EMAIL_BACKEND=brevo` / `resend`).
 - `accounts/forms.py` + `accounts/views.py`: Overrode `EmailPasswordResetForm.send_mail` to propagate delivery errors up to `SafePasswordResetView.form_valid`, which now logs the error, flashes a clear failure message, and redirects back to `password_reset_email` instead of falsely claiming an email was sent; also logs a warning when `console` backend is active in `DEBUG=False`.
 - `tests/test_email_auth.py` & `README.md`: Added mocked offline tests for `BrevoEmailBackend`, `ResendEmailBackend`, and `SafePasswordResetView` delivery-failure surfacing; updated Render/email docs and test count (`103 tests`).
 
 **Verification:** `.\venv\Scripts\python.exe manage.py check` (0 issues), `manage.py makemigrations --check --dry-run` (No changes detected), and `manage.py test` (`Ran 103 tests — OK`).
+
+---
+
+## 2026-12-07 - Brevo HTTPS configuration, live deployment check, and final sync (`f7f6a3f`)
+
+**Asked:**
+- "there is no senders and IP option" (`https://app.brevo.com/`)
+- "Generate new API Key ... Access: Full vs Restricted ... Permissions"
+- "`DEFAULT_FROM_EMAIL = TrustVault <your-verified-sender@gmail.com>` I should paste like this only or remove <> this" / "`DEFAULT_FROM_EMAIL = TrustVault your-verified-sender@gmail.com`"
+- "`https://trustvault-4vww.onrender.com` check this and don't change or modify existing or create new directories"
+- "push all code to github and update prompts.md with the latest prompts as well"
+
+**Produced:**
+- Guided least-privilege Brevo configuration: direct paths (`/senders`, `/settings/keys/api`), Restricted API key scoped strictly to **Transactional email → All** (all other permissions `None`), and RFC-valid `DEFAULT_FROM_EMAIL` (`TrustVault <verified-sender@gmail.com>` with `< >` preserved or plain email address).
+- Ran read-only live HTTPS verification against `https://trustvault-4vww.onrender.com` (zero local file or directory changes) and synced local `main` with remote README commit `f7f6a3f` before updating `PROMPTS.md`.
+
+**Verification (live):**
+- `/healthz/` returned `200 OK` (`{"status": "ok"}`) with `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Strict-Transport-Security`, and `Referrer-Policy: same-origin`.
+- `/`, `/accounts/login/`, `/accounts/register/`, `/accounts/password-reset/`, `/accounts/password-reset/email/`, `/accounts/password-reset/code/`, `/accounts/password-reset/peer/`, and `/accounts/reset/MQ/invalid-token/` all returned `200 OK`; hashed `/static/css/vault.*.css` and `/static/js/vault.*.js` returned `200 OK`; CSRF POST checks on `/accounts/password-reset/email/` and `/accounts/password-reset/code/` succeeded cleanly; `/does-not-exist-check/` returned branded `404`.
+- Note: Chrome DevTools UI attachment could not connect (`DevToolsActivePort` inactive), so visual DOM inspection was skipped while HTTPS endpoints and asset responses were verified directly.
