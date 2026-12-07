@@ -1,7 +1,7 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Audit Log{% endblock %}
 {% block content %}
-<div class="page-header reveal">
+<div class="page-header">
     <div>
         <h1>Audit Log</h1>
         <p class="muted">A record of important actions like uploads, sharing, access, and sign-ins. Entries are tamper-evident.</p>
@@ -9,18 +9,18 @@
 </div>
 
 {% if chain_ok %}
-<div class="card reveal reveal-d1" role="status" style="border-left:4px solid #2a9a7a; padding:18px 22px; background:#f6fbf9;">
+<div class="card" role="status" style="border-left:4px solid #2a9a7a; padding:18px 22px; background:#f6fbf9;">
     <strong style="color:#1a6a53;">Integrity verified.</strong>
     <span class="muted"> All {{ total }} entries are linked correctly.</span>
 </div>
 {% else %}
-<div class="card reveal reveal-d1" role="alert" style="border-left:4px solid #c42b3b; padding:18px 22px; background:#fff8f8;">
+<div class="card" role="alert" style="border-left:4px solid #c42b3b; padding:18px 22px; background:#fff8f8;">
     <strong style="color:#a82e3a;">Warning: audit chain issue at entry #{{ broken_at }}.</strong>
     <span class="muted"> The record may have been tampered with.</span>
 </div>
 {% endif %}
 
-<div class="card reveal reveal-d2">
+<div class="card">
     <form method="get" class="search-form" aria-label="Filter audit log">
         <div class="search-input">
             <label for="q">Search</label>
@@ -108,3 +108,4 @@
     {% endif %}
 </div>
 {% endblock %}
+

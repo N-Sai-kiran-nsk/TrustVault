@@ -1,9 +1,9 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}{{ document.title }}{% endblock %}
 {% block content %}
-<p class="small reveal" style="margin-bottom:18px;"><a href="{% url 'my_documents' %}">&larr; Back to My documents</a></p>
+<p class="small" style="margin-bottom:18px;"><a href="{% url 'my_documents' %}">&larr; Back to My documents</a></p>
 
-<div class="page-header reveal" style="margin-bottom:20px;">
+<div class="page-header" style="margin-bottom:20px;">
     <div>
         <h1 style="margin-bottom:8px;">{{ document.title }}</h1>
         <p class="muted" style="margin:0;">
@@ -24,7 +24,7 @@
 </div>
 
 {% if can_manage %}
-<div class="card reveal reveal-d1">
+<div class="card">
     <h2>Share this document</h2>
     <p class="muted small" style="margin-bottom:18px;">Choose a person and the access level. You can change or remove access at any time.</p>
     <form method="post" action="{% url 'share_document' document.id %}">
@@ -47,7 +47,7 @@
     <p class="form-note" style="margin-top:0;"><strong>View</strong> lets someone read the document. <strong>Download</strong> also lets them save a copy.</p>
 </div>
 
-<div class="card reveal reveal-d2">
+<div class="card">
     <h2>People with access</h2>
     {% if shares %}
     <div class="table-wrap">
@@ -84,7 +84,7 @@
     {% endif %}
 </div>
 
-<div class="card reveal reveal-d3" style="border-color:#f1d2d5;">
+<div class="card" style="border-color:#f1d2d5;">
     <h2 style="color:#a3323f;">Danger zone</h2>
     <p class="muted small">Deleting this document removes the file and all shared access. This cannot be undone.</p>
     <form method="post" action="{% url 'delete_document' document.id %}" data-confirm="Delete this document permanently? This cannot be undone.">
@@ -94,3 +94,4 @@
 </div>
 {% endif %}
 {% endblock %}
+

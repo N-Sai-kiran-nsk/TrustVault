@@ -1,65 +1,24 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 {% block title %}Create account{% endblock %}
 {% block main %}
-<div class="auth-shell">
-    <section class="auth-aside" aria-label="Why TrustVault">
-        <div class="auth-aside-inner reveal">
-            <p class="eyebrow">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 4 5.5V11c0 5.25 3.4 9.15 8 11 4.6-1.85 8-5.75 8-11V5.5L12 2Z"/></svg>
-                Get started in minutes
-            </p>
-            <h1>A safer place for<br>important files.</h1>
-            <p class="lead">Create your account to store documents privately, share them with confidence, and keep a clear record of who accessed what.</p>
-            <ul class="trust-list">
-                <li>
-                    <span class="tl-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg></span>
-                    <span><strong>Easy to use</strong>A clean, simple interface designed for everyone.</span>
-                </li>
-                <li>
-                    <span class="tl-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M9 9h6v6H9z"/></svg></span>
-                    <span><strong>You stay in control</strong>Every share is explicit and can be removed.</span>
-                </li>
-                <li>
-                    <span class="tl-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l2.5 2.5"/></svg></span>
-                    <span><strong>Activity you can trust</strong>Important actions are recorded for accountability.</span>
-                </li>
-            </ul>
-        </div>
-    </section>
-
-    <section class="auth-main" aria-label="Registration form">
-        <div class="auth-card reveal reveal-d1">
-            {% if messages %}
-            <ul class="messages" role="status" aria-live="polite" aria-atomic="true">
-                {% for message in messages %}
-                <li class="{{ message.tags }}">{{ message }}</li>
-                {% endfor %}
-            </ul>
-            {% endif %}
-
-            <div class="auth-card-header">
-                <h2>Create your account</h2>
-                <p>It only takes a moment. Your email is used for verification and recovery.</p>
-            </div>
-
-            <form method="post" novalidate>
-                {% csrf_token %}
-                {% if form.non_field_errors %}
-                <div class="errorlist" role="alert" style="margin-bottom:16px;">
-                    {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
-                </div>
-                {% endif %}
-                {% for field in form %}
-                    {% include "includes/form_field.html" with field=field %}
-                {% endfor %}
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-block">Create account</button>
-                </div>
-                <p class="form-note">By creating an account, you agree to use TrustVault responsibly. We’ll send a code to verify your email.</p>
-            </form>
-
-            <p class="auth-alt">Already have an account? <a href="{% url 'login' %}">Sign in</a></p>
-        </div>
-    </section>
+<div class="auth-card auth-card-wide">
+    <div class="auth-brand">
+        <svg class="auth-brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false"><path d="M16 2.5 5.5 6.8V15c0 6.5 4.3 11.7 10.5 14 6.2-2.3 10.5-7.5 10.5-14V6.8L16 2.5Z" stroke="currentColor" stroke-width="1.6" fill="rgba(29,78,216,.08)"/><path d="M16 9.2 11.2 11.1v3.8c0 2.9 1.9 5.3 4.8 6.5 2.9-1.2 4.8-3.6 4.8-6.5v-3.8L16 9.2Z" stroke="currentColor" stroke-width="1.4"/><path d="M13.6 15.1 15.2 16.8 18.6 13.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div><div class="auth-brand-name">TrustVault</div><div class="auth-brand-sub">Create your secure workspace</div></div>
+    </div>
+    {% if messages %}<ul class="messages" role="status" aria-live="polite" aria-atomic="true">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>{% endif %}
+    <div class="auth-card-header">
+        <p class="eyebrow">Get started</p>
+        <h1>Create your account</h1>
+        <p>Set up your account to store private documents and share them only when you choose.</p>
+    </div>
+    <form method="post" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="errorlist" role="alert" style="margin-bottom:16px;">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+        {% for field in form %}{% include "includes/form_field.html" with field=field %}{% endfor %}
+        <div class="form-actions"><button type="submit" class="btn btn-block">Create account</button></div>
+        <p class="form-note">Your email is used for account verification and recovery. Documents remain private by default.</p>
+    </form>
+    <p class="auth-alt">Already have an account? <a href="{% url 'login' %}">Sign in</a></p>
 </div>
 {% endblock %}

@@ -1,9 +1,9 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}{{ document.title }} (preview){% endblock %}
 {% block content %}
 <p class="small"><a href="{% url 'document_detail' document.id %}">&larr; Back to document</a></p>
 
-<div class="card reveal">
+<div class="card">
     <h1 style="margin-bottom:6px;">{{ document.title }}</h1>
     <p class="muted small">
         View-only preview. Downloading the original file is disabled for your access level; pages are rendered and watermarked for you.
@@ -39,3 +39,4 @@
     </nav>
 </div>
 {% endblock %}
+

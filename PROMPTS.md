@@ -342,3 +342,23 @@ live on Render (`/healthz/`, `/accounts/login/`, `/accounts/register/`, and `404
 - Small dev-only hint in `accounts/views.py`: when DEBUG uses console email backend, password-reset OTP flow shows that the code was printed in the server terminal.
 
 **Result:** User confirmed Gmail SMTP Option A is working locally. For challenge/dev use this is acceptable; for reliable production delivery use a verified domain/provider (SendGrid/Mailgun/SES).
+
+---
+
+## 2026-12-07 - Obsidian/Cobalt anti-similarity redesign + auth reset hardening (in progress)
+
+**Asked:** "CRITICAL: The current UI is still visually similar to the reference product. Redesign it so it is unmistakably original while preserving all existing behavior and security guarantees. ... Make the UI feel like a serious private workspace, not a consumer template. ... Apply this Snovasys Obsidian & Royal Cobalt/Emerald design system ..." (full redesign spec: extract inline CSS/JS from 	emplates/base.html into static/css/vault.css and static/js/vault.js, replace top navbar with persistent left sidebar + light top utility bar, original octagonal vault emblem, dashboard KPI strip + 2-column workspace grid + recent security activity, centered single-column auth vault card with step indicator, no split-screen auth shell, G1-G5 invariants unchanged, Django URL names/CSRF unchanged, collectstatic --noinput passes).
+
+**Follow-ups:** "What did we do so far?" / "add the prompts I used till now and the real ones and also commit the changes and push the application to github."
+
+**Produced (this pass):**
+- Extracted inline shell CSS/JS into static/css/vault.css and static/js/vault.js (loaded via {% static %}); removed inline scripts from upload.html and OTP templates by moving behavior to ault.js.
+- Rebuilt 	emplates/base.html as an Obsidian Slate sidebar workspace shell (desktop left nav rail, mobile drawer toggle, top utility bar, original octagonal vault SVG emblem, logout POST/CSRF preserved).
+- Redesigned dashboard (ccounts/views.py, ccounts/templates/accounts/dashboard.html) with 	rusted_contacts_count/udit_total_count, 3 KPI cards, pending-recovery alert, 2-column workspace (recent documents/shared + recent security activity + account protection summary).
+- Replaced auth/recovery split-screen templates with centered single-column vault cards and compact step indicators (login/register/verify/reset hub/email-link/OTP/peer recovery/wait/confirm/complete).
+- Restyled 403/404/500 to the new system; kept 	emplates/500.html standalone.
+- Auth hardening: password_reset_otp_request now throttles and sets pwreset_started for both known/unknown identifiers (anti-enumeration); password_reset_otp_confirm requires pwreset_started, throttles/audits failed OTP attempts, returns esend_seconds on all renders, and clears reset-session state on completion. Peer recovery request now uses a neutral session banner/status flow (peer_recovery_requested) to avoid exposing eligibility from session state.
+
+**Verification:** manage.py check (0 issues), manage.py makemigrations --check --dry-run (no changes), manage.py collectstatic --noinput (pass), targeted tests passed (	ests.test_pages, 	ests.test_uploads_and_listing.UploadValidationTests.test_valid_text_file_accepted, 	ests.test_email_auth, 	ests.test_audit + login throttle case). Full suite run was interrupted by tool timeout before completion in this session; existing targeted suites were green.
+
+**Notes:** Remaining redesign polish still needed for some document/audit/trusted-contact templates to fully match the new token system and requested dashboard/table details; G1-G5 security invariants and URL names were preserved.

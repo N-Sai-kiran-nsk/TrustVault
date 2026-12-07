@@ -1,145 +1,213 @@
 ﻿{% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
+{% block page_heading %}Dashboard{% endblock %}
 {% block content %}
-<div class="page-header reveal">
+<div class="page-header">
     <div>
-        <h1>Welcome back, {{ user.username }}</h1>
-        <p class="muted">Your secure space for private documents. Share only when you choose to.</p>
+        <p class="eyebrow">Overview</p>
+        <h1 class="page-title">Welcome back, {{ user.username }}</h1>
+        <p>Manage your documents, sharing, and account recovery from one secure workspace.</p>
     </div>
     <a href="{% url 'upload_document' %}" class="btn">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
-        Upload a document
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16V4M8 8l4-4 4 4"/><path d="M4 20h16"/></svg>
+        <span>Upload document</span>
     </a>
 </div>
 
-<div class="grid-stats">
-    <a class="stat reveal reveal-d1 stat-link" href="{% url 'my_documents' %}">
-        <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg></div>
+<div class="kpi-strip" aria-label="Workspace summary">
+    <a class="kpi-card" href="{% url 'my_documents' %}">
+        <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5"/></svg></div>
         <div>
-            <div class="num">{{ owned_count }}</div>
-            <div class="label">Your documents</div>
+            <div class="kpi-label">Owned Documents</div>
+            <div class="kpi-value">{{ owned_count }}</div>
+            <div class="kpi-meta">Files you control</div>
         </div>
     </a>
-    <a class="stat reveal reveal-d2 stat-link" href="{% url 'shared_documents' %}">
-        <div class="stat-icon amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+    <a class="kpi-card" href="{% url 'shared_documents' %}">
+        <div class="kpi-icon green" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
         <div>
-            <div class="num">{{ shared_count }}</div>
-            <div class="label">Shared with you</div>
+            <div class="kpi-label">Shared With You</div>
+            <div class="kpi-value">{{ shared_count }}</div>
+            <div class="kpi-meta">Active shares available to you</div>
+        </div>
+    </a>
+    <a class="kpi-card" href="{% url 'trusted_contacts' %}">
+        <div class="kpi-icon amber" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2 4 5.5V11c0 5.25 3.4 9.15 8 11 4.6-1.85 8-5.75 8-11V5.5L12 2Z"/><path d="m9 12 2 2 4-5"/></svg></div>
+        <div>
+            <div class="kpi-label">Trusted Recovery Contacts</div>
+            <div class="kpi-value">{{ trusted_contacts_count }}</div>
+            <div class="kpi-meta">People who can approve recovery</div>
         </div>
     </a>
 </div>
 
 {% if pending_recovery_approvals %}
-<div class="card reveal reveal-d2" style="border-left:4px solid #e6a93a; background:#fffdf7;">
-    <div style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap;">
-        <div>
-            <h2 style="margin-bottom:6px;">Recovery request needs your attention</h2>
-            <p class="muted" style="margin:0;">Someone who trusts you asked for help recovering their account. Only approve if you recognize the request.</p>
-        </div>
-        <a class="btn btn-small" href="{% url 'recovery_approvals' %}">Review request{{ pending_recovery_approvals|length|pluralize }}</a>
+<div class="inline-alert" role="status" aria-live="polite">
+    <svg class="inline-alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <div>
+        <strong>Recovery approval needed</strong>
+        <p>A trusted contact asked for account recovery approval. Review only if you recognize the request.</p>
     </div>
+    <a class="btn btn-small btn-outline" href="{% url 'recovery_approvals' %}">Review request{{ pending_recovery_approvals|length|pluralize }}</a>
 </div>
 {% endif %}
 
-<div class="card reveal reveal-d2">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:16px;">
-        <div>
-            <h2 style="margin:0;">Recent security activity</h2>
-            <p class="muted small" style="margin:6px 0 0;">Recent actions on your account and documents.</p>
-        </div>
-        <a href="{% url 'audit_logs' %}" class="btn btn-small btn-outline">View full audit log</a>
-    </div>
-    {% if recent_audit %}
-    <div class="table-wrap">
-    <table>
-        <caption class="sr-only">Recent security activity</caption>
-        <thead><tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Document</th></tr></thead>
-        <tbody>
-        {% for entry in recent_audit %}
-            <tr>
-                <td class="muted small">{{ entry.timestamp|date:"M j, Y, H:i" }}</td>
-                <td><span class="badge {% if entry.action == 'access_denied' or entry.action == 'login_failed' %}badge-danger{% elif entry.action == 'delete' or entry.action == 'revoke' %}badge-warn{% elif entry.action == 'upload' or entry.action == 'share' or entry.action == 'recovery_approved' or entry.action == 'password_reset' %}badge-ok{% else %}badge-view{% endif %}">{{ entry.get_action_display }}</span></td>
-                <td class="muted small">{{ entry.document_title|default:"-" }}</td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    </div>
-    {% else %}
-    <p class="muted small" style="margin:0;">No recent activity yet.</p>
-    {% endif %}
-</div>
+<div class="workspace-grid">
+    <div class="stack">
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2>My Recent Documents</h2>
+                    <p>Files you own. Open details or go straight to the secure viewer.</p>
+                </div>
+                <a href="{% url 'my_documents' %}" class="btn btn-small btn-outline">View all</a>
+            </div>
+            {% if recent_owned %}
+            <div class="table-wrap">
+                <table>
+                    <caption class="sr-only">Your most recent documents</caption>
+                    <thead><tr><th scope="col">Title</th><th scope="col">Size</th><th scope="col">Uploaded (UTC)</th><th scope="col">Actions</th></tr></thead>
+                    <tbody>
+                    {% for doc in recent_owned %}
+                        <tr>
+                            <td><strong>{{ doc.title }}</strong></td>
+                            <td class="muted num">{{ doc.file_size|filesizeformat }}</td>
+                            <td class="muted"><span class="num">{{ doc.uploaded_at|date:"Y-m-d H:i" }}</span> UTC</td>
+                            <td>
+                                <div class="table-actions">
+                                    <a class="btn btn-small btn-soft" href="{% url 'document_detail' doc.id %}">View</a>
+                                    <a class="btn btn-small btn-outline" href="{% url 'view_document' doc.id %}">Open</a>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5M12 18v-6M9 15l3 3 3-3"/></svg></div>
+                <h3>No documents yet</h3>
+                <p>Upload your first document. It stays private until you share it.</p>
+                <a class="btn" href="{% url 'upload_document' %}">Upload a document</a>
+            </div>
+            {% endif %}
+        </section>
 
-<div class="card reveal reveal-d2">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:16px;">
-        <div>
-            <h2 style="margin:0;">My recent documents</h2>
-            <p class="muted small" style="margin:6px 0 0;">Files you own and control.</p>
-        </div>
-        <a href="{% url 'my_documents' %}" class="btn btn-small btn-outline">View all</a>
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2>Shared With Me</h2>
+                    <p>Documents other users have shared with you.</p>
+                </div>
+                <a href="{% url 'shared_documents' %}" class="btn btn-small btn-outline">View all</a>
+            </div>
+            {% if recent_shared %}
+            <div class="table-wrap">
+                <table>
+                    <caption class="sr-only">Documents shared with you</caption>
+                    <thead><tr><th scope="col">Title</th><th scope="col">Owner</th><th scope="col">Permission</th><th scope="col">Expiry</th><th scope="col">Actions</th></tr></thead>
+                    <tbody>
+                    {% for share in recent_shared %}
+                        <tr>
+                            <td><strong>{{ share.document.title }}</strong></td>
+                            <td class="muted">{{ share.document.owner.username }}</td>
+                            <td><span class="badge {% if share.permission == 'download' %}badge-download{% else %}badge-view{% endif %}">{{ share.get_permission_display }}</span></td>
+                            <td class="muted small">
+                                {% if share.expires_at %}
+                                    {% if share.is_expired %}
+                                        <span class="badge badge-warn">Expired</span>
+                                    {% else %}
+                                        <span class="num">{{ share.expires_at|date:"Y-m-d H:i" }}</span> UTC
+                                    {% endif %}
+                                {% else %}
+                                    No expiry
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="table-actions">
+                                    <a class="btn btn-small btn-soft" href="{% url 'document_detail' share.document.id %}">View</a>
+                                    <a class="btn btn-small btn-outline" href="{% url 'view_document' share.document.id %}">Open</a>
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51 8.59 10.49"/></svg></div>
+                <h3>Nothing shared yet</h3>
+                <p>When someone shares a document with you, it will appear here.</p>
+            </div>
+            {% endif %}
+        </section>
     </div>
-    {% if recent_owned %}
-    <div class="table-wrap">
-    <table>
-        <caption class="sr-only">Your five most recent documents</caption>
-        <thead>
-            <tr><th scope="col">Title</th><th scope="col">Size</th><th scope="col">Uploaded</th><th scope="col"><span class="sr-only">Action</span></th></tr>
-        </thead>
-        <tbody>
-        {% for doc in recent_owned %}
-            <tr>
-                <td><strong>{{ doc.title }}</strong></td>
-                <td class="muted">{{ doc.file_size|filesizeformat }}</td>
-                <td class="muted">{{ doc.uploaded_at|date:"M j, Y, g:i a" }}</td>
-                <td><a class="btn btn-small btn-soft" href="{% url 'document_detail' doc.id %}">Open</a></td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    </div>
-    {% else %}
-    <div class="empty-state" style="padding:28px 16px;">
-        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg></div>
-        <h3>No documents yet</h3>
-        <p>Upload your first document to get started. It stays private until you share it.</p>
-        <a class="btn" href="{% url 'upload_document' %}">Upload a document</a>
-    </div>
-    {% endif %}
-</div>
 
-<div class="card reveal reveal-d3">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:16px;">
-        <div>
-            <h2 style="margin:0;">Shared with me</h2>
-            <p class="muted small" style="margin:6px 0 0;">Documents others have given you access to.</p>
-        </div>
-        <a href="{% url 'shared_documents' %}" class="btn btn-small btn-outline">View all</a>
+    <div class="stack">
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2>Recent Security Activity</h2>
+                    <p>Latest actions recorded for your account and documents.</p>
+                </div>
+                <a href="{% url 'audit_logs' %}" class="btn btn-small btn-outline">Audit log</a>
+            </div>
+            {% if recent_audit %}
+            <ul class="activity-list">
+                {% for entry in recent_audit %}
+                <li class="activity-item">
+                    <span class="activity-dot {% if entry.action == 'access_denied' or entry.action == 'login_failed' %}danger{% elif entry.action == 'delete' or entry.action == 'revoke' %}warn{% else %}ok{% endif %}" aria-hidden="true"></span>
+                    <div class="activity-main">
+                        <div class="activity-title">
+                            <strong>{{ entry.get_action_display }}</strong>
+                            <span class="muted">by</span>
+                            {{ entry.actor.username|default:entry.actor_username|default:"System" }}
+                        </div>
+                        <div class="activity-meta">
+                            <span>{{ entry.timestamp|date:"Y-m-d H:i" }} UTC</span>
+                            <span class="activity-doc">
+                                {% if entry.document %}
+                                    <a href="{% url 'document_detail' entry.document_id %}">{{ entry.document_title|default:entry.document.title }}</a>
+                                {% elif entry.document_title %}
+                                    {{ entry.document_title }} (deleted)
+                                {% else %}
+                                    Account activity
+                                {% endif %}
+                            </span>
+                        </div>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="muted small">No recent activity yet.</p>
+            {% endif %}
+        </section>
+
+        <section class="card card-soft">
+            <div class="card-header">
+                <div>
+                    <h2>Account Protection Summary</h2>
+                    <p>Recovery and monitoring status for your account.</p>
+                </div>
+            </div>
+            <ul class="divider-list">
+                <li>
+                    <strong>Trusted contacts</strong>
+                    <div class="muted small"><span class="num">{{ trusted_contacts_count }}</span> configured. <a href="{% url 'trusted_contacts' %}">Manage contacts</a></div>
+                </li>
+                <li>
+                    <strong>Recovery approvals</strong>
+                    <div class="muted small">{% if pending_recovery_approvals %}<span class="num">{{ pending_recovery_approvals|length }}</span> pending. <a href="{% url 'recovery_approvals' %}">Review now</a>{% else %}No pending requests.{% endif %}</div>
+                </li>
+                <li>
+                    <strong>Audit records</strong>
+                    <div class="muted small"><span class="num">{{ audit_total_count }}</span> visible entries. <a href="{% url 'audit_logs' %}">Open audit log</a></div>
+                </li>
+            </ul>
+        </section>
     </div>
-    {% if recent_shared %}
-    <div class="table-wrap">
-    <table>
-        <caption class="sr-only">Your five most recent shared documents</caption>
-        <thead>
-            <tr><th scope="col">Title</th><th scope="col">Owner</th><th scope="col">Permission</th><th scope="col"><span class="sr-only">Action</span></th></tr>
-        </thead>
-        <tbody>
-        {% for share in recent_shared %}
-            <tr>
-                <td><strong>{{ share.document.title }}</strong></td>
-                <td class="muted">{{ share.document.owner.username }}</td>
-                <td><span class="badge badge-{{ share.permission }}">{{ share.get_permission_display }}</span></td>
-                <td><a class="btn btn-small btn-soft" href="{% url 'document_detail' share.document.id %}">Open</a></td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-    </div>
-    {% else %}
-    <div class="empty-state" style="padding:28px 16px;">
-        <div class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51 8.59 10.49"/></svg></div>
-        <h3>Nothing shared yet</h3>
-        <p>When someone shares a document with you, it will appear here.</p>
-    </div>
-    {% endif %}
 </div>
 {% endblock %}

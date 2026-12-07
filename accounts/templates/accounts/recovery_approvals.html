@@ -1,7 +1,7 @@
 ﻿{% extends "base.html" %}
 {% block title %}Recovery approvals{% endblock %}
 {% block content %}
-<div class="page-header reveal">
+<div class="page-header">
     <div>
         <h1>Recovery requests</h1>
         <p class="muted">If someone who trusts you asked for account recovery, their request will appear here. Only approve requests you recognize.</p>
@@ -9,7 +9,7 @@
     <a class="btn btn-outline" href="{% url 'trusted_contacts' %}">Manage trusted contacts</a>
 </div>
 
-<div class="card reveal reveal-d1">
+<div class="card">
     <h2>Pending approvals</h2>
     {% if pending_requests %}
     <div class="table-wrap">
@@ -49,8 +49,9 @@
     {% endif %}
 </div>
 
-<div class="info-banner warn reveal">
+<div class="info-banner warn">
     <span class="info-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/></svg></span>
     <div><strong>Important:</strong> Only approve a request if you know the person and are sure they asked for help. If you didn’t expect a request, do not approve it.</div>
 </div>
 {% endblock %}
+

@@ -1,26 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Upload document{% endblock %}
+{% block page_heading %}Upload document{% endblock %}
 {% block content %}
-<div class="page-header reveal">
+<div class="page-header">
     <div>
-        <h1>Upload a document</h1>
-        <p class="muted">Your file stays private until you share it. Allowed: PDF, PNG, JPG, TXT (up to 10 MB).</p>
+        <p class="eyebrow">Add a file</p>
+        <h1 class="page-title">Upload a document</h1>
+        <p>Files stay private until you share them. Allowed types: PDF, PNG, JPG, TXT. Maximum size: 10 MB.</p>
     </div>
 </div>
-
-<div class="card reveal reveal-d1" style="max-width:760px;">
+<div class="card" style="max-width:760px;">
     <form method="post" enctype="multipart/form-data" novalidate>
         {% csrf_token %}
-        {% if form.non_field_errors %}
-        <div class="errorlist" role="alert" style="margin-bottom:16px;">
-            {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
-        </div>
-        {% endif %}
-        {% for field in form %}
-            {% include "includes/form_field.html" with field=field %}
-        {% endfor %}
-        <div class="info-banner" style="margin: 8px 0 4px;">
-            <span class="info-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V7l-8-4-8 4v5c0 6 8 10 8 10Z"/></svg></span>
+        {% if form.non_field_errors %}<div class="errorlist" role="alert" style="margin-bottom:16px;">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+        {% for field in form %}{% include "includes/form_field.html" with field=field %}{% endfor %}
+        <div class="info-banner" style="margin:8px 0 4px;">
+            <svg class="info-banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2 4 5.5V11c0 5.25 3.4 9.15 8 11 4.6-1.85 8-5.75 8-11V5.5L12 2Z"/></svg>
             <div><strong>Private by default.</strong> After upload, only you can access this file until you choose to share it.</div>
         </div>
         <div class="form-actions">
@@ -30,25 +25,4 @@
         <p id="upload-file-meta" class="small muted" aria-live="polite" style="margin-top:14px;"></p>
     </form>
 </div>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    var file = document.getElementById('id_file');
-    var title = document.getElementById('id_title');
-    var meta = document.getElementById('upload-file-meta');
-    if (!file) return;
-    file.addEventListener('change', function () {
-        var f = file.files && file.files[0];
-        if (!f) { if (meta) meta.textContent=''; return; }
-        var name = f.name || '';
-        if (title && !title.value.trim()) {
-            title.value = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 255);
-        }
-        if (meta) {
-            var size = f.size;
-            var label = size < 1024 ? size + ' B' : (size < 1048576 ? (size/1024).toFixed(1) + ' KB' : (size/1048576).toFixed(1) + ' MB');
-            meta.textContent = 'Selected: ' + name + ' (' + label + ')';
-        }
-    });
-});
-</script>
 {% endblock %}

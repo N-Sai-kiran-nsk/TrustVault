@@ -393,6 +393,7 @@ def dashboard_view(request):
     active_share_q = Q(expires_at__isnull=True) | Q(expires_at__gt=now)
     owned_count = Document.objects.filter(owner=request.user, is_deleted=False).count()
     shared_count = DocumentShare.objects.filter(active_share_q, user=request.user, document__is_deleted=False).count()
+    trusted_contacts_count = TrustedContact.objects.filter(owner=request.user).count()
     recent_owned = Document.objects.filter(owner=request.user, is_deleted=False)[:5]
     recent_shared = (
         DocumentShare.objects
@@ -410,6 +411,7 @@ def dashboard_view(request):
     if not (request.user.is_staff or request.user.is_superuser):
         owned_doc_ids = Document.objects.filter(owner=request.user).values_list('id', flat=True)
         audit_entries = audit_entries.filter(Q(document_id__in=owned_doc_ids) | Q(document__isnull=True, actor=request.user))
+    audit_total_count = audit_entries.count()
     recent_audit = list(audit_entries.order_by('-id')[:5])
 
     return render(
@@ -418,6 +420,8 @@ def dashboard_view(request):
         {
             'owned_count': owned_count,
             'shared_count': shared_count,
+            'trusted_contacts_count': trusted_contacts_count,
+            'audit_total_count': audit_total_count,
             'recent_owned': recent_owned,
             'recent_shared': recent_shared,
             'pending_recovery_approvals': pending_recovery_approvals,
@@ -437,7 +441,15 @@ def password_reset_otp_request(request):
         form = PasswordResetRequestForm(request.POST)
         if form.is_valid():
             identifier = form.cleaned_data['identifier']
+            ip = _client_ip(request)
+            throttle_key = f'pwreset:{identifier.lower()}'
+            if throttle.is_locked(ip, throttle_key):
+                messages.error(request, 'Too many reset attempts. Please try again in a few minutes.')
+                return render(request, 'accounts/password_reset_otp.html', {'form': form}, status=429)
+            throttle.record_failure(ip, throttle_key)
+
             user = _find_user_by_identifier(identifier)
+            request.session['pwreset_started'] = True
             if user and user.email:
                 try:
                     ok, wait = _send_purpose_otp(request, user, EmailOTP.Purpose.PASSWORD_RESET)
@@ -457,6 +469,7 @@ def password_reset_otp_request(request):
                         messages.error(request, 'Could not send reset code right now. Try the email-link option or contact support.')
                     return redirect('password_reset_otp')
             # do not leak existence
+            request.session.pop('pwreset_user_id', None)
             messages.success(request, 'If a matching account with a verified email exists, a reset code was sent.')
             return redirect('password_reset_otp_confirm')
     else:
@@ -467,11 +480,24 @@ def password_reset_otp_request(request):
 def password_reset_otp_confirm(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
+    if not request.session.get('pwreset_started'):
+        messages.info(request, 'Start by entering your email or username to receive a reset code.')
+        return redirect('password_reset_otp')
+
     user_id = request.session.get('pwreset_user_id')
     user = User.objects.filter(pk=user_id, is_active=True).first() if user_id else None
+    ip = _client_ip(request)
+    throttle_key = f'pwreset-confirm:{user.pk if user else "anon"}'
+    context = {
+        'masked_email': _mask_email(user.email) if user and user.email else 'your email',
+        'resend_seconds': getattr(settings, 'EMAIL_OTP_RESEND_SECONDS', 60),
+    }
 
     if request.method == 'POST':
         if 'resend' in request.POST:
+            if throttle.is_locked(ip, throttle_key):
+                messages.error(request, 'Too many incorrect codes. Please try again in a few minutes.')
+                return render(request, 'accounts/password_reset_otp_confirm.html', {'form': OTPPasswordResetConfirmForm(), **context}, status=429)
             if user and user.email:
                 try:
                     ok, wait = _send_purpose_otp(request, user, EmailOTP.Purpose.PASSWORD_RESET)
@@ -487,7 +513,12 @@ def password_reset_otp_confirm(request):
 
         form = OTPPasswordResetConfirmForm(request.POST)
         if form.is_valid():
+            if throttle.is_locked(ip, throttle_key):
+                messages.error(request, 'Too many incorrect codes. Please try again in a few minutes.')
+                return render(request, 'accounts/password_reset_otp_confirm.html', {'form': form, **context}, status=429)
             if not user:
+                throttle.record_failure(ip, throttle_key)
+                record(action=AuditAction.LOGIN_FAILED, actor=None, actor_username='password_reset', metadata={'ip': ip, 'stage': 'password_reset_otp'})
                 messages.error(request, 'Reset session expired. Please request a new code.')
                 return redirect('password_reset_otp')
             # validate password BEFORE consuming code
@@ -497,26 +528,29 @@ def password_reset_otp_confirm(request):
             except ValidationError as e:
                 for msg in e.messages:
                     form.add_error('new_password1', msg)
-                return render(request, 'accounts/password_reset_otp_confirm.html', {'form': form, 'masked_email': _mask_email(user.email)})
+                return render(request, 'accounts/password_reset_otp_confirm.html', {'form': form, **context})
             ok, err = verify_otp(user, EmailOTP.Purpose.PASSWORD_RESET, form.cleaned_data['code'])
             if not ok:
+                throttle.record_failure(ip, throttle_key)
+                record(action=AuditAction.LOGIN_FAILED, actor=None, actor_username=user.username[:150], metadata={'ip': ip, 'stage': 'password_reset_otp'})
+                if throttle.is_locked(ip, throttle_key):
+                    messages.error(request, 'Too many incorrect codes. Please try again in a few minutes.')
+                    return render(request, 'accounts/password_reset_otp_confirm.html', {'form': form, **context}, status=429)
                 messages.error(request, err)
-                return render(request, 'accounts/password_reset_otp_confirm.html', {'form': form, 'masked_email': _mask_email(user.email)})
+                return render(request, 'accounts/password_reset_otp_confirm.html', {'form': form, **context})
             user.set_password(new_password)
             user.save(update_fields=['password'])
             invalidate_otps(user, EmailOTP.Purpose.PASSWORD_RESET)
             request.session.pop('pwreset_user_id', None)
-            record(action=AuditAction.PASSWORD_RESET, actor=user, metadata={'method': 'email_otp', 'ip': _client_ip(request)})
+            request.session.pop('pwreset_started', None)
+            throttle.clear_failures(ip, throttle_key)
+            record(action=AuditAction.PASSWORD_RESET, actor=user, metadata={'method': 'email_otp', 'ip': ip})
             messages.success(request, 'Password updated. You can now log in.')
             return redirect('login')
     else:
         form = OTPPasswordResetConfirmForm()
 
-    return render(request, 'accounts/password_reset_otp_confirm.html', {
-        'form': form,
-        'masked_email': _mask_email(user.email) if user else 'your email',
-        'resend_seconds': getattr(settings, 'EMAIL_OTP_RESEND_SECONDS', 60),
-    })
+    return render(request, 'accounts/password_reset_otp_confirm.html', {'form': form, **context})
 
 
 # --- Peer / trusted-contact recovery ---
@@ -536,6 +570,10 @@ def password_reset_peer_request(request):
             throttle.record_failure(ip, throttle_key)
 
             user = User.objects.filter(username__iexact=username, is_active=True).first()
+            request.session['peer_recovery_requested'] = True
+            request.session.pop('peer_recovery_token', None)
+            request.session.pop('peer_recovery_owner', None)
+            request.session.pop('peer_recovery_secret', None)
             if user and TrustedContact.objects.filter(owner=user).exists():
                 req = PeerRecoveryRequest.create_for(
                     user, ttl_minutes=int(getattr(settings, 'PEER_RECOVERY_TTL_MINUTES', 30))
@@ -543,12 +581,7 @@ def password_reset_peer_request(request):
                 request.session['peer_recovery_token'] = req.token
                 request.session['peer_recovery_owner'] = user.username
                 request.session['peer_recovery_secret'] = secrets.token_urlsafe(16)
-            else:
-                # Do not reveal whether account/contacts exist.
-                request.session.pop('peer_recovery_token', None)
-                request.session.pop('peer_recovery_owner', None)
-                request.session.pop('peer_recovery_secret', None)
-            messages.info(request, 'If the account is eligible for peer recovery, a request was created. Ask a trusted contact to approve it, then use the status link below.')
+            messages.info(request, 'If the account is eligible for peer recovery, a request was created. Ask a trusted contact to approve it, then check status from this browser.')
             return redirect('password_reset_peer')
     else:
         form = PeerResetRequestForm()
@@ -560,7 +593,7 @@ def password_reset_peer_status(request):
         return redirect('dashboard')
     token = request.session.get('peer_recovery_token')
     if not token:
-        messages.error(request, 'No recovery request found in this browser session. Start again.')
+        messages.info(request, 'If a recovery request was created for an eligible account in this browser, ask a trusted contact to approve it before continuing.')
         return redirect('password_reset_peer')
     return redirect('password_reset_peer_wait', token=token)
 

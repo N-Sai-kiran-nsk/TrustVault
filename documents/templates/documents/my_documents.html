@@ -1,7 +1,7 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}My Documents{% endblock %}
 {% block content %}
-<div class="page-header reveal">
+<div class="page-header">
     <div>
         <h1>My Documents</h1>
         <p class="muted">Your private files. You control who can see or download them.</p>
@@ -12,7 +12,7 @@
     </a>
 </div>
 
-<div class="card reveal reveal-d1">
+<div class="card">
     <form method="get" class="search-form" role="search" aria-label="Search your documents">
         <div class="search-input">
             <label for="q">Search your documents</label>
@@ -73,3 +73,4 @@
     {% endif %}
 </div>
 {% endblock %}
+

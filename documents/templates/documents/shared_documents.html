@@ -1,14 +1,14 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Shared With Me{% endblock %}
 {% block content %}
-<div class="page-header reveal">
+<div class="page-header">
     <div>
         <h1>Shared with me</h1>
         <p class="muted">Documents other people have shared with you. If access is removed, the document will no longer open.</p>
     </div>
 </div>
 
-<div class="card reveal reveal-d1">
+<div class="card">
     <form method="get" class="search-form" role="search" aria-label="Search documents shared with you">
         <div class="search-input">
             <label for="q">Search shared documents</label>
@@ -70,3 +70,4 @@
     {% endif %}
 </div>
 {% endblock %}
+
