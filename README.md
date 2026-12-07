@@ -7,7 +7,7 @@ every security-relevant action is recorded in a tamper-evident audit trail.
 Built for the **Snovasys Fresher Hiring Challenge 2026**.
 
 - **Live app:** https://trustvault-4vww.onrender.com/
-- **Repository:** [N-Sai-kiran-nsk/TrustVault](https://github.com/N-Sai-kiran-nsk/TrustVault) _(keep private until the deadline)_
+- **Repository:** [N-Sai-kiran-nsk/TrustVault](https://github.com/N-Sai-kiran-nsk/TrustVault)
 - **Design notes:** [`THREATS.md`](THREATS.md) · **AI log:** [`PROMPTS.md`](PROMPTS.md)
 
 ---
