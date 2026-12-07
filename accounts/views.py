@@ -444,6 +444,8 @@ def password_reset_otp_request(request):
                     request.session['pwreset_user_id'] = user.pk
                     if ok:
                         messages.success(request, f'A reset code was sent to {_mask_email(user.email)}.')
+                        if settings.DEBUG and 'console' in str(settings.EMAIL_BACKEND).lower():
+                            messages.info(request, 'Development mode: the code was printed in the server terminal (console email backend).')
                     else:
                         messages.info(request, f'A code was already sent. Please wait {wait}s before requesting another.')
                     return redirect('password_reset_otp_confirm')

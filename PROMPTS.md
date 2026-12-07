@@ -324,3 +324,21 @@ live on Render (`/healthz/`, `/accounts/login/`, `/accounts/register/`, and `404
 **Notes:** New migrations must be applied (`python manage.py migrate`). The reported `no such table: accounts_peerrecoveryrequest` traceback was caused by running the server before applying the new accounts migrations.
 
 **Commits:** [`f99cd35`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/f99cd35) - *feat(accounts): add email OTP and peer recovery auth flows* ? [`ffda5a8`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/ffda5a8) - *feat(documents): add expiring shares and sharing UX updates* ? [`7d0133f`](https://github.com/N-Sai-kiran-nsk/TrustVault/commit/7d0133f) - *feat(ui): improve audit tools and accessibility polish*
+
+---
+
+## 2026-12-07 - Real email delivery (Gmail SMTP) guidance
+
+**Asked:** "I didn't receive reset code when entered an active email."
+
+**Follow-ups:** "give solution to this and clearly define the steps for me to achieve real time mail sending,receiving,and reset links,otps and every possible things." / "this should work for every users for resetting new password and every things regarding to emails." / "eloborate step 1 with baby steps" / "I implemented option A it is working properly.And will it work for every users too." / "is it free" / "I prefer option A for now as it is a challenge project not fully ready deployment project for development into real world." / "at presnt commit curent changes and update recent prompt and push to github."
+
+**What was found / fixed:**
+- Real delivery depends on SMTP configuration. With default console email backend (no `EMAIL_HOST` configured), reset codes/links are printed to the runserver terminal instead of being emailed.
+- For every user to receive reset mail, the account must be active and have the matching saved email/username; SMTP credentials must be valid and the server restarted after `.env` changes.
+
+**Produced:**
+- Step-by-step Gmail SMTP (Option A) setup guidance (2-Step Verification + App Password + `.env` values + restart/test checks) and production notes (Option C provider/domain for reliable delivery).
+- Small dev-only hint in `accounts/views.py`: when DEBUG uses console email backend, password-reset OTP flow shows that the code was printed in the server terminal.
+
+**Result:** User confirmed Gmail SMTP Option A is working locally. For challenge/dev use this is acceptable; for reliable production delivery use a verified domain/provider (SendGrid/Mailgun/SES).
