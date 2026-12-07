@@ -27,6 +27,8 @@ class PageSmokeTests(TestCase):
             'shared_documents',
             'upload_document',
             'audit_logs',
+            'trusted_contacts',
+            'recovery_approvals',
         )
         for name in names:
             response = self.client.get(reverse(name))

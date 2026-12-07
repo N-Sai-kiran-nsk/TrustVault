@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class Document(models.Model):
@@ -85,3 +86,7 @@ class DocumentShare(models.Model):
 
     def __str__(self):
         return f'{self.user} -> {self.document} ({self.permission})'
+
+    @property
+    def is_expired(self):
+        return bool(self.expires_at and self.expires_at <= timezone.now())

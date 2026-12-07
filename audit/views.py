@@ -36,7 +36,7 @@ def _scoped_entries(request):
             entries = entries.filter(document_id=uuid.UUID(document_id))
         except (ValueError, AttributeError):
             entries = entries.none()
-    query = request.GET.get('q', '').strip()
+    query = request.GET.get('q', '').strip()[:150]
     if query:
         entries = entries.filter(
             Q(actor_username__icontains=query)

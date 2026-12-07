@@ -1,4 +1,4 @@
-﻿"""Tests for email login, verification, and 2FA."""
+"""Tests for email login, verification, and 2FA."""
 
 from django.contrib.auth.models import User
 from django.core import mail
@@ -301,4 +301,21 @@ class PeerRecoveryTests(TestCase):
         self.assertRedirects(resp, reverse('password_reset_peer'))
         self.owner.refresh_from_db()
         self.assertTrue(self.owner.check_password('Passw0rd!123'))
+
+    def test_trusted_contacts_page_renders_and_rejects_ambiguous_case_match(self):
+        User.objects.create_user('Bob', password='Passw0rd!123')
+        User.objects.create_user('bob', password='Passw0rd!123')
+        self.client.force_login(self.owner)
+
+        page = self.client.get(reverse('trusted_contacts'))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'Trusted contacts')
+
+        resp = self.client.post(
+            reverse('trusted_contact_add'),
+            {'username': 'BOB'},
+            follow=True,
+        )
+        self.assertContains(resp, 'More than one account matches')
+        self.assertFalse(TrustedContact.objects.filter(owner=self.owner).exists())
 

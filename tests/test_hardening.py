@@ -295,3 +295,35 @@ class SafeNextRedirectTests(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, '/documents/')
+
+    def test_share_rejects_inactive_user_and_shows_inline_error(self):
+        from tests.base import make_document, make_user
+        from documents.models import DocumentShare
+        owner = make_user('shareowner')
+        inactive = make_user('inactiveuser')
+        inactive.is_active = False
+        inactive.save(update_fields=['is_active'])
+        doc = make_document(owner, title='Share Check')
+
+        self.client.force_login(owner)
+        resp = self.client.post(
+            reverse('share_document', args=[doc.id]),
+            {'username': 'inactiveuser', 'permission': 'view'},
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(DocumentShare.objects.filter(document=doc).exists())
+        self.assertContains(resp, 'No active user found')
+
+    def test_document_share_is_expired_property(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from tests.base import grant, make_document, make_user
+        from documents.models import DocumentShare
+        owner = make_user('expowner')
+        viewer = make_user('expviewer')
+        doc = make_document(owner, title='Expiry Prop')
+        share = grant(doc, viewer, DocumentShare.Permission.VIEW)
+        self.assertFalse(share.is_expired)
+        share.expires_at = timezone.now() - timedelta(seconds=5)
+        self.assertTrue(share.is_expired)

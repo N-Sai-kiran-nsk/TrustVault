@@ -56,6 +56,36 @@ class UploadValidationTests(TestCase):
         self.assertEqual(document.content_type, 'text/plain')
         self.assertTrue(document.storage_path.endswith('.txt'))
 
+    @patch('documents.storage.upload_bytes')
+    def test_whitespace_only_title_rejected(self, upload):
+        uploaded = SimpleUploadedFile('notes.txt', b'hello world', content_type='text/plain')
+        response = self.client.post(
+            reverse('upload_document'),
+            {'title': '   ', 'file': uploaded},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Document.objects.count(), 0)
+        upload.assert_not_called()
+
+    @patch('documents.storage.upload_bytes')
+    def test_corrupt_png_rejected(self, upload):
+        response = self._post('broken.png', b'\x89PNG\r\n\x1a\nnot-an-image', 'image/png')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Document.objects.count(), 0)
+        upload.assert_not_called()
+
+    @patch('documents.storage.upload_bytes')
+    def test_non_utf8_and_late_nul_text_rejected(self, upload):
+        response = self._post('bad.txt', b'\xff\xfe\xfa', 'text/plain')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Document.objects.count(), 0)
+        upload.assert_not_called()
+
+        response2 = self._post('late_nul.txt', (b'a' * 2048) + b'\x00', 'text/plain')
+        self.assertEqual(response2.status_code, 200)
+        self.assertEqual(Document.objects.count(), 0)
+        upload.assert_not_called()
+
     def test_uploaded_document_is_private_by_default(self):
         other = make_user('other')
         document = make_document(self.user)

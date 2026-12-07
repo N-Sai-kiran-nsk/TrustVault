@@ -16,7 +16,7 @@ from audit.models import AuditAction
 from audit.services import record
 
 from . import preview, storage
-from .forms import DocumentUploadForm, ShareForm
+from .forms import MAX_UPLOAD_SIZE, DocumentUploadForm, ShareForm
 from .models import Document, DocumentShare
 from .permissions import (
     can_download,
@@ -177,7 +177,7 @@ def _pdf_preview_response(request, document):
 @never_cache
 @login_required
 def my_documents(request):
-    query = request.GET.get('q', '').strip()
+    query = request.GET.get('q', '').strip()[:150]
     documents = (
         Document.objects
         .filter(owner=request.user, is_deleted=False)
@@ -200,7 +200,7 @@ def my_documents(request):
 @never_cache
 @login_required
 def shared_documents(request):
-    query = request.GET.get('q', '').strip()
+    query = request.GET.get('q', '').strip()[:150]
     from django.utils import timezone
     now = timezone.now()
     shares = (
@@ -239,6 +239,12 @@ def upload_document(request):
                 f'users/{request.user.id}/{uuid.uuid4()}{extension}'
             )
             file_bytes = uploaded_file.read()
+            if not file_bytes or len(file_bytes) > MAX_UPLOAD_SIZE:
+                messages.error(
+                    request,
+                    'Invalid file size. Files must be non-empty and at most 10 MB.',
+                )
+                return render(request, 'documents/upload.html', {'form': form}, status=400)
 
             try:
                 storage.upload_bytes(
@@ -300,6 +306,21 @@ def document_detail(request, document_id):
         raise Http404
 
     manage = can_manage(request.user, document)
+    share_form = None
+    if manage:
+        pending_share = request.session.pop(
+            f'share_form_data_{document.id}', None
+        )
+        if pending_share is not None:
+            share_form = ShareForm(pending_share.get('data', {}))
+            share_form.is_valid()
+            if pending_share.get('self_share'):
+                share_form.add_error(
+                    'username',
+                    'The owner already has full access to this document.',
+                )
+        else:
+            share_form = ShareForm()
 
     return render(
         request,
@@ -313,7 +334,7 @@ def document_detail(request, document_id):
                 document.shares.select_related('user', 'shared_by')
                 if manage else None
             ),
-            'share_form': ShareForm() if manage else None,
+            'share_form': share_form,
         },
     )
 
@@ -417,13 +438,32 @@ def share_document(request, document_id):
 
     form = ShareForm(request.POST)
     if not form.is_valid():
-        messages.error(request, 'Could not share: check the username.')
+        request.session[f'share_form_data_{document.id}'] = {
+            'data': {
+                'username': request.POST.get('username', ''),
+                'permission': request.POST.get('permission', DocumentShare.Permission.VIEW),
+                'expires_in': request.POST.get('expires_in', ''),
+            },
+        }
+        first_error = next(
+            (errs[0] for errs in form.errors.values() if errs),
+            'Check the sharing details.',
+        )
+        messages.error(request, f'Could not share: {first_error}')
         return redirect('document_detail', document_id=document.id)
 
     target_user = form.target_user
     permission = form.cleaned_data['permission']
 
     if target_user.pk == document.owner_id:
+        request.session[f'share_form_data_{document.id}'] = {
+            'data': {
+                'username': request.POST.get('username', ''),
+                'permission': permission,
+                'expires_in': request.POST.get('expires_in', ''),
+            },
+            'self_share': True,
+        }
         messages.error(
             request, 'The owner already has full access to this document.'
         )

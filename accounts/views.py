@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 import secrets
 
 from django.conf import settings
@@ -248,7 +248,7 @@ def login_view(request):
     next_url = _safe_next(request)
 
     if request.method == 'POST':
-        username = request.POST.get('username', '').strip()
+        username = request.POST.get('username', '').strip()[:254]
         password = request.POST.get('password', '')
         ip = _client_ip(request)
 
@@ -643,10 +643,8 @@ def password_reset_peer_confirm(request, token):
                 messages.error(request, 'Too many attempts. Please try again in a few minutes.')
                 return render(request, 'accounts/password_reset_peer_confirm.html', {'form': form, 'recovery': req}, status=429)
             expected_secret = request.session.get('peer_recovery_secret')
-            request_id = form.cleaned_data.get('request_id') or token
             if (not expected_secret
-                    or form.cleaned_data['username'].strip().lower() != req.owner.username.lower()
-                    or request_id != token):
+                    or form.cleaned_data['username'].strip().lower() != req.owner.username.lower()):
                 throttle.record_failure(ip, throttle_key)
                 form.add_error(None, 'Recovery details did not match. Start again from the same browser.')
             else:
@@ -695,7 +693,15 @@ def trusted_contact_add(request):
         messages.error(request, 'Enter a valid username.')
         return redirect('trusted_contacts')
     username = form.cleaned_data['username'].strip()
-    target = User.objects.filter(username__iexact=username, is_active=True).first()
+    target = User.objects.filter(username=username, is_active=True).first()
+    if target is None:
+        matches = list(
+            User.objects.filter(username__iexact=username, is_active=True).order_by('id')[:2]
+        )
+        if len(matches) > 1:
+            messages.error(request, 'More than one account matches that username. Enter the exact username.')
+            return redirect('trusted_contacts')
+        target = matches[0] if matches else None
     if not target:
         messages.error(request, 'No active user with that username exists.')
         return redirect('trusted_contacts')

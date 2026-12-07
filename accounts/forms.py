@@ -1,4 +1,4 @@
-﻿from django import forms
+from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import PasswordResetForm, SetPasswordForm, UserCreationForm
 
@@ -33,6 +33,14 @@ class RegistrationForm(AccessibleFormMixin, UserCreationForm):
         self.fields['password1'].widget.attrs['placeholder'] = 'Create a strong password'
         self.fields['password2'].widget.attrs['autocomplete'] = 'new-password'
         self.fields['password2'].widget.attrs['placeholder'] = 'Re-enter password'
+
+    def clean_username(self):
+        username = (self.cleaned_data.get('username') or '').strip()
+        if not username:
+            raise forms.ValidationError('Enter a username.')
+        if User.objects.filter(username__iexact=username).exists():
+            raise forms.ValidationError('A user with that username already exists.')
+        return username
 
     def clean_email(self):
         email = (self.cleaned_data.get('email') or '').strip().lower()
@@ -161,6 +169,12 @@ class PeerResetRequestForm(AccessibleFormMixin, forms.Form):
         }),
     )
 
+    def clean_username(self):
+        username = (self.cleaned_data.get('username') or '').strip()
+        if not username:
+            raise forms.ValidationError('Enter your username.')
+        return username
+
 
 class PeerResetConfirmForm(AccessibleFormMixin, forms.Form):
     username = forms.CharField(
@@ -172,12 +186,6 @@ class PeerResetConfirmForm(AccessibleFormMixin, forms.Form):
             'autocapitalize': 'none',
             'spellcheck': 'false',
         }),
-    )
-    request_id = forms.CharField(
-        label='Recovery request ID',
-        max_length=128,
-        required=False,
-        widget=forms.HiddenInput(),
     )
     new_password1 = forms.CharField(
         label='New password',
@@ -193,6 +201,12 @@ class PeerResetConfirmForm(AccessibleFormMixin, forms.Form):
             'placeholder': 'Confirm new password',
         }),
     )
+
+    def clean_username(self):
+        username = (self.cleaned_data.get('username') or '').strip()
+        if not username:
+            raise forms.ValidationError('Enter your username.')
+        return username
 
     def clean(self):
         cleaned = super().clean()
