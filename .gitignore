@@ -12,6 +12,7 @@ env/
 db.sqlite3
 media/
 staticfiles/
+.cache/
 
 # Environment Variables
 .env

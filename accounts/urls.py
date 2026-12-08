@@ -1,5 +1,6 @@
 ﻿from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
+from django.views.decorators.cache import never_cache
 
 from . import views
 from .forms import AccessibleSetPasswordForm
@@ -14,27 +15,37 @@ urlpatterns = [
 
     # Password reset hub
     path('password-reset/', views.password_reset_hub, name='password_reset'),
-    path('password-reset/email/', views.SafePasswordResetView.as_view(), name='password_reset_email'),
+    path(
+        'password-reset/email/',
+        never_cache(views.SafePasswordResetView.as_view()),
+        name='password_reset_email',
+    ),
     path(
         'password-reset/email/done/',
-        auth_views.PasswordResetDoneView.as_view(
-            template_name='accounts/password_reset_done.html',
+        never_cache(
+            auth_views.PasswordResetDoneView.as_view(
+                template_name='accounts/password_reset_done.html',
+            )
         ),
         name='password_reset_done',
     ),
     path(
         'reset/<uidb64>/<token>/',
-        auth_views.PasswordResetConfirmView.as_view(
-            template_name='accounts/password_reset_confirm.html',
-            form_class=AccessibleSetPasswordForm,
-            success_url=reverse_lazy('password_reset_complete'),
+        never_cache(
+            auth_views.PasswordResetConfirmView.as_view(
+                template_name='accounts/password_reset_confirm.html',
+                form_class=AccessibleSetPasswordForm,
+                success_url=reverse_lazy('password_reset_complete'),
+            )
         ),
         name='password_reset_confirm',
     ),
     path(
         'reset/done/',
-        auth_views.PasswordResetCompleteView.as_view(
-            template_name='accounts/password_reset_complete.html',
+        never_cache(
+            auth_views.PasswordResetCompleteView.as_view(
+                template_name='accounts/password_reset_complete.html',
+            )
         ),
         name='password_reset_complete',
     ),

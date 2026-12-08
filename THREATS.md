@@ -206,18 +206,25 @@ the server or the database.
   `LOGIN_THROTTLE_WINDOW` seconds and returns 429.
 - **Tests:** `test_failed_login_is_recorded`, `test_login_writes_exactly_one_entry`,
   `test_hardening.LoginThrottleTests`.
-- **Residual risk:** the default cache is per-process. Use Redis/Memcached in a
-  multi-instance deployment so counters are shared.
+- **Residual risk:** the cache is shared by all workers on one instance in
+  production. Use Redis/Memcached in a multi-instance deployment so counters are
+  global.
 
 ### 15. Enumeration via error differences
 
 - **Mitigation:** unauthorised document access always returns 404, whether the
-  document exists or not, so responses do not leak existence.
+  document exists or not, so responses do not leak existence. Password-reset
+  OTP confirmation never shows the account's real masked address, duplicate
+  registration returns one generic non-field error, and peer recovery uses an
+  opaque decoy request so eligible and ineligible usernames produce the same
+  status page.
 
-### 16. Clickjacking / sniffing
+### 16. Clickjacking / sniffing / content injection
 
 - **Mitigation:** `X-Frame-Options: DENY`, `SECURE_CONTENT_TYPE_NOSNIFF`,
-  `Referrer-Policy: same-origin` (`config/settings.py`).
+  `Referrer-Policy: same-origin`, `Permissions-Policy`, and a nonce-based
+  Content-Security-Policy (`config/settings.py`). No inline event handlers are
+  used by the application templates.
 
 ### 17. Secret leakage
 
@@ -273,9 +280,9 @@ python manage.py test
 - **Multi-process chain writes.** Serialisation uses a process lock plus a
   PostgreSQL advisory lock. This is correct for the expected low write volume but
   is not a distributed transaction manager.
-- **Rate limiting scope.** Login throttling is cache-backed; with the default
-  per-process cache it is not global across instances. Use a shared cache
-  (Redis/Memcached) in a multi-instance deployment.
+- **Rate limiting scope.** Login throttling is cache-backed. Production uses a
+  filesystem cache shared by all Gunicorn workers on the instance; use a shared
+  cache (Redis/Memcached) in a multi-instance deployment.
 - **Admin trust (confirmed product decision).** Admins are trusted operators
   with full document view/download/manage access, matching `can_manage` and the
   client's chosen policy. If this changes, switch `effective_permission` to

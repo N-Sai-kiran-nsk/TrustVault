@@ -14,6 +14,7 @@ from django.views.decorators.http import require_POST
 
 from audit.models import AuditAction
 from audit.services import record
+from config.net import client_ip
 
 from . import preview, storage
 from .forms import MAX_UPLOAD_SIZE, DocumentUploadForm, ShareForm
@@ -42,7 +43,7 @@ def _log_denied(request, document, path):
         metadata={
             'path': path,
             'method': request.method,
-            'ip': request.META.get('REMOTE_ADDR', ''),
+            'ip': client_ip(request),
         },
     )
 
@@ -364,7 +365,7 @@ def view_document(request, document_id):
             action=AuditAction.VIEW,
             actor=request.user,
             document=document,
-            metadata={'ip': request.META.get('REMOTE_ADDR', '')},
+            metadata={'ip': client_ip(request)},
         )
     return response
 
@@ -422,7 +423,7 @@ def download_document(request, document_id):
             action=AuditAction.DOWNLOAD,
             actor=request.user,
             document=document,
-            metadata={'ip': request.META.get('REMOTE_ADDR', '')},
+            metadata={'ip': client_ip(request)},
         )
     return response
 

@@ -121,8 +121,12 @@ The security suite lives in `tests/`:
 - `test_hardening.py` – admin read-only enforcement, CSRF enforcement,
   filename sanitisation, ambiguous usernames, invalid ids, view-only image/text
   preview leaks, login throttling, and safe `next` redirects.
+- `test_security_regressions.py` – registration/verification behaviour,
+  proxy-aware client IPs, scoped throttles, admin login protection, audit
+  coverage for recovery and trusted contacts, enumeration neutrality, security
+  headers, branded 405/429 pages, and accessible error/navigation markup.
 
-Storage calls are mocked, so no network access is required. The suite has **103
+Storage calls are mocked, so no network access is required. The suite has **126
 tests** and runs offline.
 
 ---
@@ -199,8 +203,12 @@ attempts are throttled per IP/username to slow online guessing.
 - Audit-chain writes are serialised with a process lock plus a PostgreSQL
   advisory lock; this is sufficient for the expected load but is not a
   distributed transaction manager.
-- Login throttling uses Django's cache. Locally this is per-process; point
-  `CACHES` at Redis/Memcached if the app runs as multiple instances.
+- Login throttling uses Django's cache. Production uses a filesystem cache shared
+  by all Gunicorn workers on the instance; point `CACHES` at Redis/Memcached for
+  a multi-instance deployment.
+- Browser hardening includes a Content-Security-Policy (Django nonce middleware),
+  HSTS, `X-Frame-Options: DENY`, `nosniff`, a same-origin referrer policy, and a
+  restrictive Permissions-Policy. Inline event handlers are not used.
 - Admins are trusted operators: the confirmed product policy gives them full
   document access. If G1 must include admins later, switch to metadata/audit-only
   admin access.
@@ -223,5 +231,6 @@ Relevant env vars:
 - `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL`
 - `DEFAULT_FROM_EMAIL`, `EMAIL_TIMEOUT`
 - `EMAIL_OTP_RESEND_SECONDS`, `EMAIL_OTP_MAX_ATTEMPTS`, `EMAIL_VERIFY_TTL_MINUTES`, `LOGIN_2FA_TTL_MINUTES`
+- `CLIENT_IP_HEADER` (default `CF-Connecting-IP` on Render) and `CLIENT_IP_TRUST_X_FORWARDED_FOR` (default `False`) - select the proxy header used for throttle buckets and audit IPs. Only enable X-Forwarded-For if your proxy overwrites it.
 
 Password reset supports email-link, email-code OTP, and trusted-contact peer recovery (approval required before password change).

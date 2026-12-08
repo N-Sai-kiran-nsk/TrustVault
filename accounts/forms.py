@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import PasswordResetForm, SetPasswordForm, UserCreationForm
+from django.core.exceptions import ValidationError
 
 from config.forms import AccessibleFormMixin
 
@@ -38,15 +39,38 @@ class RegistrationForm(AccessibleFormMixin, UserCreationForm):
         username = (self.cleaned_data.get('username') or '').strip()
         if not username:
             raise forms.ValidationError('Enter a username.')
-        if User.objects.filter(username__iexact=username).exists():
-            raise forms.ValidationError('A user with that username already exists.')
         return username
 
     def clean_email(self):
-        email = (self.cleaned_data.get('email') or '').strip().lower()
-        if User.objects.filter(email__iexact=email).exists():
-            raise forms.ValidationError("An account with this email already exists.")
-        return email
+        return (self.cleaned_data.get('email') or '').strip().lower()
+
+    def clean(self):
+        cleaned = super().clean()
+        username = cleaned.get('username')
+        email = cleaned.get('email')
+        duplicate = (
+            (username and User.objects.filter(username__iexact=username).exists())
+            or (email and User.objects.filter(email__iexact=email).exists())
+        )
+        if duplicate:
+            # Report a single non-field error so registration cannot be used to
+            # test whether a specific username or email address exists.
+            raise forms.ValidationError(
+                'An account with those details already exists. Try signing in '
+                'or resetting your password instead.'
+            )
+        return cleaned
+
+    def validate_unique(self):
+        # Duplicate usernames/emails are handled generically in clean(); skip
+        # Django's field-level unique check so it cannot reveal which one hit.
+        exclude = self._get_validation_exclusions()
+        exclude.add('username')
+        exclude.add('email')
+        try:
+            self.instance.validate_unique(exclude=exclude)
+        except ValidationError as error:
+            self._update_errors(error)
 
     def save(self, commit=True):
         user = super().save(commit=False)

@@ -11,7 +11,10 @@ GENESIS_HASH = '0' * 64
 class AuditAction(models.TextChoices):
     LOGIN = 'login', 'Login'
     LOGIN_FAILED = 'login_failed', 'Login failed'
+    LOGIN_THROTTLED = 'login_throttled', 'Login throttled'
     LOGOUT = 'logout', 'Logout'
+    REGISTER = 'register', 'Account registered'
+    EMAIL_VERIFIED = 'email_verified', 'Email verified'
     UPLOAD = 'upload', 'Upload'
     SHARE = 'share', 'Share'
     REVOKE = 'revoke', 'Revoke'
@@ -20,7 +23,10 @@ class AuditAction(models.TextChoices):
     DELETE = 'delete', 'Delete'
     ACCESS_DENIED = 'access_denied', 'Access denied'
     PASSWORD_RESET = 'password_reset', 'Password reset'
+    RECOVERY_REQUESTED = 'recovery_requested', 'Recovery requested'
     RECOVERY_APPROVED = 'recovery_approved', 'Recovery approved'
+    TRUSTED_CONTACT_ADDED = 'trusted_contact_added', 'Trusted contact added'
+    TRUSTED_CONTACT_REMOVED = 'trusted_contact_removed', 'Trusted contact removed'
 
 
 class AuditLogQuerySet(models.QuerySet):

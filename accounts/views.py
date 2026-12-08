@@ -1,5 +1,7 @@
+import hashlib
 import logging
 import secrets
+from types import SimpleNamespace
 
 from django.conf import settings
 from django.contrib import messages
@@ -7,17 +9,20 @@ from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.views import PasswordResetView
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from audit.models import AuditAction
 from audit.services import record
+from config.net import client_ip
 from documents.models import Document, DocumentShare
 
 from . import throttle
@@ -48,7 +53,21 @@ class SafePasswordResetView(PasswordResetView):
     success_url = reverse_lazy('password_reset_done')
 
     def form_valid(self, form):
+        ip = client_ip(self.request)
+        if throttle.is_locked(ip, 'email', scope='pwreset-email'):
+            messages.error(
+                self.request,
+                'Too many reset attempts. Please try again in a few minutes.',
+            )
+            return render(
+                self.request,
+                self.template_name,
+                {'form': form},
+                status=429,
+            )
+
         email = (form.cleaned_data.get('email') or '').strip().lower()
+        throttle.record_failure(ip, 'email', scope='pwreset-email')
         if not settings.DEBUG and 'console' in str(settings.EMAIL_BACKEND).lower():
             logger.warning(
                 'Password reset requested while EMAIL_BACKEND=%s in DEBUG=False; '
@@ -88,7 +107,8 @@ def _safe_next(request):
 
 
 def _client_ip(request):
-    return request.META.get('REMOTE_ADDR', '') or 'unknown'
+    """Backwards-compatible wrapper around the shared proxy-aware helper."""
+    return client_ip(request)
 
 
 def _mask_email(email):
@@ -132,32 +152,80 @@ def _find_user_by_identifier(identifier):
     return User.objects.filter(username__iexact=identifier, is_active=True).first()
 
 
+@never_cache
 def register_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
 
+    form = RegistrationForm(request.POST or None)
     if request.method == 'POST':
-        form = RegistrationForm(request.POST)
+        ip = _client_ip(request)
+        if throttle.is_locked(ip, 'register', scope='register'):
+            messages.error(
+                request,
+                'Too many registration attempts. Please try again in a few minutes.',
+            )
+            return render(
+                request, 'accounts/register.html', {'form': form}, status=429
+            )
+
         if form.is_valid():
             user = form.save()
+            throttle.clear_failures(ip, 'register', scope='register')
+            record(
+                action=AuditAction.REGISTER,
+                actor=user,
+                metadata={'ip': ip},
+            )
+
+            require_verification = bool(
+                getattr(settings, 'REQUIRE_EMAIL_VERIFICATION', False)
+            )
+            if not require_verification:
+                # The account is already active; sign the user in instead of
+                # sending an unnecessary verification email (and adding ~10s to
+                # the registration request).
+                login(
+                    request,
+                    user,
+                    backend='accounts.backends.EmailOrUsernameBackend',
+                )
+                messages.success(
+                    request, 'Account created. Welcome to TrustVault.'
+                )
+                return redirect('dashboard')
+
             try:
-                _send_purpose_otp(request, user, EmailOTP.Purpose.EMAIL_VERIFY)
+                _send_purpose_otp(
+                    request, user, EmailOTP.Purpose.EMAIL_VERIFY
+                )
             except Exception:
                 if settings.DEBUG:
-                    messages.error(request, 'Account created but verification email failed. Check EMAIL_* settings or use console backend.')
+                    messages.error(
+                        request,
+                        'Account created but verification email failed. '
+                        'Check EMAIL_* settings or use console backend.',
+                    )
                 else:
-                    messages.error(request, 'Account created but verification email could not be sent. Contact administrator.')
-                request.session['pending_verify_user_id'] = user.pk
-                return redirect('verify_email')
+                    messages.error(
+                        request,
+                        'Account created but verification email could not be '
+                        'sent. Contact administrator.',
+                    )
+            else:
+                messages.success(
+                    request,
+                    'Account created. Enter the verification code sent to your email.',
+                )
             request.session['pending_verify_user_id'] = user.pk
-            messages.success(request, 'Account created. Enter the verification code sent to your email.')
             return redirect('verify_email')
-    else:
-        form = RegistrationForm()
+
+        throttle.record_failure(ip, 'register', scope='register')
 
     return render(request, 'accounts/register.html', {'form': form})
 
 
+@never_cache
 def verify_email_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -169,7 +237,7 @@ def verify_email_view(request):
 
     ip = _client_ip(request)
     throttle_key = f'verify:{user.pk}'
-    if throttle.is_locked(ip, throttle_key):
+    if throttle.is_locked(ip, throttle_key, scope='verify'):
         messages.error(request, 'Too many incorrect codes. Please try again in a few minutes.')
         form = OTPForm()
         return render(request, 'accounts/verify_otp.html', {
@@ -201,12 +269,17 @@ def verify_email_view(request):
                 user.is_active = True
                 user.save(update_fields=['is_active'])
                 request.session.pop('pending_verify_user_id', None)
-                throttle.clear_failures(ip, throttle_key)
+                throttle.clear_failures(ip, throttle_key, scope='verify')
+                record(
+                    action=AuditAction.EMAIL_VERIFIED,
+                    actor=user,
+                    metadata={'ip': ip},
+                )
                 messages.success(request, 'Email verified. You can now log in.')
                 return redirect('login')
-            throttle.record_failure(ip, throttle_key)
+            throttle.record_failure(ip, throttle_key, scope='verify')
             record(action=AuditAction.LOGIN_FAILED, actor=None, actor_username=user.username[:150], metadata={'ip': ip, 'stage': 'email_verify'})
-            if throttle.is_locked(ip, throttle_key):
+            if throttle.is_locked(ip, throttle_key, scope='verify'):
                 messages.error(request, 'Too many incorrect codes. Please try again in a few minutes.')
                 return render(request, 'accounts/verify_otp.html', {
                     'form': form,
@@ -252,6 +325,7 @@ def _inactive_password_match(username, password):
     return user if user.check_password(password) else None
 
 
+@never_cache
 def login_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -265,8 +339,24 @@ def login_view(request):
 
         if throttle.is_locked(ip, username):
             logger.warning('Login throttled for ip=%s username=%r', ip, username[:150])
+            # Record the lockout once per window instead of on every blocked
+            # request, so an attacker cannot flood the append-only audit chain.
+            audit_key = 'tv:audit:throttle:' + hashlib.sha256(
+                f'{ip}:{username.lower()}'.encode('utf-8')
+            ).hexdigest()
+            if cache.add(
+                audit_key,
+                1,
+                getattr(settings, 'LOGIN_THROTTLE_WINDOW', 300),
+            ):
+                record(
+                    action=AuditAction.LOGIN_THROTTLED,
+                    actor=None,
+                    actor_username=username[:150],
+                    metadata={'ip': ip},
+                )
             messages.error(request, 'Too many failed login attempts. Please try again in a few minutes.')
-            return render(request, 'accounts/login.html', {'next': next_url, 'username': username}, status=429)
+            return render(request, 'accounts/login.html', {'next': next_url, 'username': username, 'error': True}, status=429)
 
         user = authenticate(request, username=username, password=password)
 
@@ -284,7 +374,7 @@ def login_view(request):
                     request.session.pop('pending_2fa_user_id', None)
                     request.session.pop('pending_2fa_next', None)
                     messages.error(request, 'Could not send login code. Check email configuration.')
-                    return render(request, 'accounts/login.html', {'next': next_url, 'username': username})
+                    return render(request, 'accounts/login.html', {'next': next_url, 'username': username, 'error': True})
                 return redirect('login_2fa')
 
             login(request, user)
@@ -305,11 +395,12 @@ def login_view(request):
         throttle.record_failure(ip, username)
         record(action=AuditAction.LOGIN_FAILED, actor=None, actor_username=username[:150], metadata={'ip': ip})
         messages.error(request, 'Invalid username or password.')
-        return render(request, 'accounts/login.html', {'next': next_url, 'username': username})
+        return render(request, 'accounts/login.html', {'next': next_url, 'username': username, 'error': True})
 
-    return render(request, 'accounts/login.html', {'next': next_url})
+    return render(request, 'accounts/login.html', {'next': next_url, 'error': False})
 
 
+@never_cache
 def login_2fa_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -321,7 +412,7 @@ def login_2fa_view(request):
 
     ip = _client_ip(request)
     throttle_key = f'2fa:{user.pk}'
-    if throttle.is_locked(ip, throttle_key):
+    if throttle.is_locked(ip, throttle_key, scope='2fa'):
         messages.error(request, 'Too many incorrect codes. Please try again in a few minutes.')
         form = OTPForm()
         return render(request, 'accounts/verify_otp.html', {
@@ -351,14 +442,14 @@ def login_2fa_view(request):
             ok, err = verify_otp(user, EmailOTP.Purpose.LOGIN_2FA, form.cleaned_data['code'])
             if ok:
                 login(request, user, backend='accounts.backends.EmailOrUsernameBackend')
-                throttle.clear_failures(ip, throttle_key)
+                throttle.clear_failures(ip, throttle_key, scope='2fa')
                 record(action=AuditAction.LOGIN, actor=user, metadata={'ip': ip, 'method': 'password+email_otp'})
                 next_url = request.session.pop('pending_2fa_next', '') or 'dashboard'
                 request.session.pop('pending_2fa_user_id', None)
                 return redirect(next_url)
-            throttle.record_failure(ip, throttle_key)
+            throttle.record_failure(ip, throttle_key, scope='2fa')
             record(action=AuditAction.LOGIN_FAILED, actor=None, actor_username=user.username[:150], metadata={'ip': ip, 'stage': 'login_2fa'})
-            if throttle.is_locked(ip, throttle_key):
+            if throttle.is_locked(ip, throttle_key, scope='2fa'):
                 messages.error(request, 'Too many incorrect codes. Please try again in a few minutes.')
                 return render(request, 'accounts/verify_otp.html', {
                     'form': form,
@@ -388,7 +479,7 @@ def logout_view(request):
         record(
             action=AuditAction.LOGOUT,
             actor=request.user,
-            metadata={'ip': request.META.get('REMOTE_ADDR', '')},
+            metadata={'ip': _client_ip(request)},
         )
         logout(request)
         messages.success(request, 'You have been logged out successfully.')
@@ -399,7 +490,6 @@ def logout_view(request):
 @never_cache
 @login_required
 def dashboard_view(request):
-    from django.utils import timezone
     now = timezone.now()
     active_share_q = Q(expires_at__isnull=True) | Q(expires_at__gt=now)
     owned_count = Document.objects.filter(owner=request.user, is_deleted=False).count()
@@ -421,7 +511,11 @@ def dashboard_view(request):
     audit_entries = AuditLog.objects.select_related('actor', 'document', 'target_user')
     if not (request.user.is_staff or request.user.is_superuser):
         owned_doc_ids = Document.objects.filter(owner=request.user).values_list('id', flat=True)
-        audit_entries = audit_entries.filter(Q(document_id__in=owned_doc_ids) | Q(document__isnull=True, actor=request.user))
+        audit_entries = audit_entries.filter(
+            Q(document_id__in=owned_doc_ids)
+            | Q(document__isnull=True, actor=request.user)
+            | Q(document__isnull=True, target_user=request.user)
+        )
     audit_total_count = audit_entries.count()
     recent_audit = list(audit_entries.order_by('-id')[:5])
 
@@ -441,10 +535,12 @@ def dashboard_view(request):
     )
 
 
+@never_cache
 def password_reset_hub(request):
     return render(request, 'accounts/password_reset_hub.html')
 
 
+@never_cache
 def password_reset_otp_request(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -454,40 +550,37 @@ def password_reset_otp_request(request):
             identifier = form.cleaned_data['identifier']
             ip = _client_ip(request)
             throttle_key = f'pwreset:{identifier.lower()}'
-            if throttle.is_locked(ip, throttle_key):
+            if throttle.is_locked(ip, throttle_key, scope='pwreset'):
                 messages.error(request, 'Too many reset attempts. Please try again in a few minutes.')
                 return render(request, 'accounts/password_reset_otp.html', {'form': form}, status=429)
-            throttle.record_failure(ip, throttle_key)
+            throttle.record_failure(ip, throttle_key, scope='pwreset')
 
             user = _find_user_by_identifier(identifier)
             request.session['pwreset_started'] = True
             if user and user.email:
                 try:
-                    ok, wait = _send_purpose_otp(request, user, EmailOTP.Purpose.PASSWORD_RESET)
+                    _send_purpose_otp(request, user, EmailOTP.Purpose.PASSWORD_RESET)
                     request.session['pwreset_user_id'] = user.pk
-                    if ok:
-                        messages.success(request, f'A reset code was sent to {_mask_email(user.email)}.')
-                        if settings.DEBUG and 'console' in str(settings.EMAIL_BACKEND).lower():
-                            messages.info(request, 'Development mode: the code was printed in the server terminal (console email backend).')
-                    else:
-                        messages.info(request, f'A code was already sent. Please wait {wait}s before requesting another.')
-                    return redirect('password_reset_otp_confirm')
+                    if settings.DEBUG and 'console' in str(settings.EMAIL_BACKEND).lower():
+                        messages.info(request, 'Development mode: the code was printed in the server terminal (console email backend).')
                 except Exception:
                     logger.exception('Password reset OTP send failed user_id=%s', user.pk)
-                    if settings.DEBUG:
-                        messages.error(request, 'Could not send reset code. Check email configuration.')
-                    else:
-                        messages.error(request, 'Could not send reset code right now. Try the email-link option or contact support.')
-                    return redirect('password_reset_otp')
-            # do not leak existence
-            request.session.pop('pwreset_user_id', None)
-            messages.success(request, 'If a matching account with a verified email exists, a reset code was sent.')
+                    request.session.pop('pwreset_user_id', None)
+            else:
+                request.session.pop('pwreset_user_id', None)
+            # Deliberately identical for known and unknown identifiers so the
+            # confirmation page cannot be used to enumerate accounts.
+            messages.success(
+                request,
+                'If a matching account with a verified email exists, a reset code was sent.',
+            )
             return redirect('password_reset_otp_confirm')
     else:
         form = PasswordResetRequestForm()
     return render(request, 'accounts/password_reset_otp.html', {'form': form})
 
 
+@never_cache
 def password_reset_otp_confirm(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -500,38 +593,36 @@ def password_reset_otp_confirm(request):
     ip = _client_ip(request)
     throttle_key = f'pwreset-confirm:{user.pk if user else "anon"}'
     context = {
-        'masked_email': _mask_email(user.email) if user and user.email else 'your email',
+        # Never reveal the account's real address here: doing so lets anyone
+        # who submits a known identifier confirm that the account exists.
+        'masked_email': 'your email',
         'resend_seconds': getattr(settings, 'EMAIL_OTP_RESEND_SECONDS', 60),
     }
+    generic_error = 'Code is invalid or expired. Request a new one.'
 
     if request.method == 'POST':
         if 'resend' in request.POST:
-            if throttle.is_locked(ip, throttle_key):
+            if throttle.is_locked(ip, throttle_key, scope='pwreset-confirm'):
                 messages.error(request, 'Too many incorrect codes. Please try again in a few minutes.')
                 return render(request, 'accounts/password_reset_otp_confirm.html', {'form': OTPPasswordResetConfirmForm(), **context}, status=429)
             if user and user.email:
                 try:
-                    ok, wait = _send_purpose_otp(request, user, EmailOTP.Purpose.PASSWORD_RESET)
-                    if ok:
-                        messages.success(request, 'A new reset code was sent.')
-                    else:
-                        messages.error(request, f'Please wait {wait}s before requesting another code.')
+                    _send_purpose_otp(request, user, EmailOTP.Purpose.PASSWORD_RESET)
                 except Exception:
-                    messages.error(request, 'Could not send reset code. Check email configuration.')
-            else:
-                messages.success(request, 'If a matching account exists, a new code was sent.')
+                    logger.exception('Password reset OTP resend failed user_id=%s', user.pk)
+            messages.success(request, 'If a matching account exists, a new code was sent.')
             return redirect('password_reset_otp_confirm')
 
         form = OTPPasswordResetConfirmForm(request.POST)
         if form.is_valid():
-            if throttle.is_locked(ip, throttle_key):
+            if throttle.is_locked(ip, throttle_key, scope='pwreset-confirm'):
                 messages.error(request, 'Too many incorrect codes. Please try again in a few minutes.')
                 return render(request, 'accounts/password_reset_otp_confirm.html', {'form': form, **context}, status=429)
             if not user:
-                throttle.record_failure(ip, throttle_key)
+                throttle.record_failure(ip, throttle_key, scope='pwreset-confirm')
                 record(action=AuditAction.LOGIN_FAILED, actor=None, actor_username='password_reset', metadata={'ip': ip, 'stage': 'password_reset_otp'})
-                messages.error(request, 'Reset session expired. Please request a new code.')
-                return redirect('password_reset_otp')
+                form.add_error(None, generic_error)
+                return render(request, 'accounts/password_reset_otp_confirm.html', {'form': form, **context})
             # validate password BEFORE consuming code
             new_password = form.cleaned_data['new_password1']
             try:
@@ -542,19 +633,19 @@ def password_reset_otp_confirm(request):
                 return render(request, 'accounts/password_reset_otp_confirm.html', {'form': form, **context})
             ok, err = verify_otp(user, EmailOTP.Purpose.PASSWORD_RESET, form.cleaned_data['code'])
             if not ok:
-                throttle.record_failure(ip, throttle_key)
+                throttle.record_failure(ip, throttle_key, scope='pwreset-confirm')
                 record(action=AuditAction.LOGIN_FAILED, actor=None, actor_username=user.username[:150], metadata={'ip': ip, 'stage': 'password_reset_otp'})
-                if throttle.is_locked(ip, throttle_key):
+                if throttle.is_locked(ip, throttle_key, scope='pwreset-confirm'):
                     messages.error(request, 'Too many incorrect codes. Please try again in a few minutes.')
                     return render(request, 'accounts/password_reset_otp_confirm.html', {'form': form, **context}, status=429)
-                messages.error(request, err)
+                form.add_error(None, generic_error)
                 return render(request, 'accounts/password_reset_otp_confirm.html', {'form': form, **context})
             user.set_password(new_password)
             user.save(update_fields=['password'])
             invalidate_otps(user, EmailOTP.Purpose.PASSWORD_RESET)
             request.session.pop('pwreset_user_id', None)
             request.session.pop('pwreset_started', None)
-            throttle.clear_failures(ip, throttle_key)
+            throttle.clear_failures(ip, throttle_key, scope='pwreset-confirm')
             record(action=AuditAction.PASSWORD_RESET, actor=user, metadata={'method': 'email_otp', 'ip': ip})
             messages.success(request, 'Password updated. You can now log in.')
             return redirect('login')
@@ -566,6 +657,7 @@ def password_reset_otp_confirm(request):
 
 # --- Peer / trusted-contact recovery ---
 
+@never_cache
 def password_reset_peer_request(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -575,23 +667,39 @@ def password_reset_peer_request(request):
             ip = _client_ip(request)
             username = form.cleaned_data['username'].strip()
             throttle_key = f'peer-reset:{username.lower()}'
-            if throttle.is_locked(ip, throttle_key):
+            if throttle.is_locked(ip, throttle_key, scope='pwreset-peer'):
                 messages.error(request, 'Too many recovery attempts. Please try again in a few minutes.')
                 return render(request, 'accounts/password_reset_peer.html', {'form': form}, status=429)
-            throttle.record_failure(ip, throttle_key)
+            throttle.record_failure(ip, throttle_key, scope='pwreset-peer')
 
             user = User.objects.filter(username__iexact=username, is_active=True).first()
             request.session['peer_recovery_requested'] = True
             request.session.pop('peer_recovery_token', None)
             request.session.pop('peer_recovery_owner', None)
             request.session.pop('peer_recovery_secret', None)
+            # The status page displays the username as typed (not the stored
+            # casing) for both real and decoy requests, so page content does
+            # not reveal whether the account exists.
+            request.session['peer_recovery_owner'] = username
+            request.session['peer_recovery_created_at'] = timezone.now().timestamp()
             if user and TrustedContact.objects.filter(owner=user).exists():
                 req = PeerRecoveryRequest.create_for(
                     user, ttl_minutes=int(getattr(settings, 'PEER_RECOVERY_TTL_MINUTES', 30))
                 )
+                record(
+                    action=AuditAction.RECOVERY_REQUESTED,
+                    actor=user,
+                    target_user=user,
+                    metadata={'ip': ip, 'request_id': req.pk},
+                )
                 request.session['peer_recovery_token'] = req.token
-                request.session['peer_recovery_owner'] = user.username
                 request.session['peer_recovery_secret'] = secrets.token_urlsafe(16)
+            else:
+                # Keep an opaque decoy token so the status page is
+                # indistinguishable from an eligible account.  It uses the
+                # same generator/length as a real token: a tell-tale prefix
+                # would itself reveal that the account was ineligible.
+                request.session['peer_recovery_token'] = secrets.token_urlsafe(24)
             messages.info(request, 'If the account is eligible for peer recovery, a request was created. Ask a trusted contact to approve it, then check status from this browser.')
             return redirect('password_reset_peer')
     else:
@@ -599,6 +707,7 @@ def password_reset_peer_request(request):
     return render(request, 'accounts/password_reset_peer.html', {'form': form})
 
 
+@never_cache
 def password_reset_peer_status(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -609,29 +718,64 @@ def password_reset_peer_status(request):
     return redirect('password_reset_peer_wait', token=token)
 
 
+def _decoy_recovery(token, created_at):
+    """Stand-in request used to keep ineligible peer-recovery pages neutral.
+
+    The decoy follows the same pending -> expired lifecycle as a real request
+    so the page cannot be distinguished by waiting longer than the TTL.
+    """
+    ttl_seconds = int(getattr(settings, 'PEER_RECOVERY_TTL_MINUTES', 30)) * 60
+    expired = not created_at or (timezone.now().timestamp() - created_at) >= ttl_seconds
+    status = (
+        PeerRecoveryRequest.Status.EXPIRED
+        if expired
+        else PeerRecoveryRequest.Status.PENDING
+    )
+    display = 'Expired' if expired else 'Pending'
+    return SimpleNamespace(
+        token=token,
+        status=status,
+        get_status_display=lambda: display,
+    )
+
+
+@never_cache
 def password_reset_peer_wait(request, token):
     if request.user.is_authenticated:
         return redirect('dashboard')
     req = PeerRecoveryRequest.objects.filter(token=token).select_related('owner').first()
     if not req:
-        messages.error(request, 'Recovery request not found. Start again.')
-        return redirect('password_reset_peer')
+        if request.session.get('peer_recovery_token') != token:
+            messages.error(request, 'Recovery request not found. Start again.')
+            return redirect('password_reset_peer')
+        recovery = _decoy_recovery(
+            token, request.session.get('peer_recovery_created_at')
+        )
+        return render(request, 'accounts/password_reset_peer_wait.html', {
+            'recovery': recovery,
+            'owner_username': request.session.get('peer_recovery_owner', ''),
+            'can_confirm': False,
+        })
     req.refresh_status()
     if request.session.get('peer_recovery_token') != token:
         messages.error(request, 'Recovery session not found. Start the recovery request from this browser.')
         return redirect('password_reset_peer')
     return render(request, 'accounts/password_reset_peer_wait.html', {
         'recovery': req,
-        'owner_username': req.owner.username,
+        'owner_username': request.session.get('peer_recovery_owner') or req.owner.username,
         'can_confirm': req.status == PeerRecoveryRequest.Status.APPROVED,
     })
 
 
+@never_cache
 def password_reset_peer_confirm(request, token):
     if request.user.is_authenticated:
         return redirect('dashboard')
     req = PeerRecoveryRequest.objects.filter(token=token).select_related('owner').first()
     if not req:
+        if request.session.get('peer_recovery_token') == token:
+            messages.error(request, 'This recovery request is not approved yet.')
+            return redirect('password_reset_peer_wait', token=token)
         messages.error(request, 'Recovery request not found. Start again.')
         return redirect('password_reset_peer')
     req.refresh_status()
@@ -650,13 +794,13 @@ def password_reset_peer_confirm(request, token):
         if form.is_valid():
             ip = _client_ip(request)
             throttle_key = f'peer-confirm:{token}'
-            if throttle.is_locked(ip, throttle_key):
+            if throttle.is_locked(ip, throttle_key, scope='pwreset-peer-confirm'):
                 messages.error(request, 'Too many attempts. Please try again in a few minutes.')
                 return render(request, 'accounts/password_reset_peer_confirm.html', {'form': form, 'recovery': req}, status=429)
             expected_secret = request.session.get('peer_recovery_secret')
             if (not expected_secret
                     or form.cleaned_data['username'].strip().lower() != req.owner.username.lower()):
-                throttle.record_failure(ip, throttle_key)
+                throttle.record_failure(ip, throttle_key, scope='pwreset-peer-confirm')
                 form.add_error(None, 'Recovery details did not match. Start again from the same browser.')
             else:
                 new_password = form.cleaned_data['new_password1']
@@ -675,7 +819,7 @@ def password_reset_peer_confirm(request, token):
                     user.set_password(new_password)
                     user.save(update_fields=['password'])
                     locked.mark_used()
-                throttle.clear_failures(ip, throttle_key)
+                throttle.clear_failures(ip, throttle_key, scope='pwreset-peer-confirm')
                 for k in ('peer_recovery_token', 'peer_recovery_owner', 'peer_recovery_secret', 'peer_recovery_request_id'):
                     request.session.pop(k, None)
                 record(action=AuditAction.PASSWORD_RESET, actor=user, metadata={'method': 'peer_recovery', 'ip': _client_ip(request), 'approved_by': str(locked.approved_by_id)})
@@ -686,6 +830,7 @@ def password_reset_peer_confirm(request, token):
     return render(request, 'accounts/password_reset_peer_confirm.html', {'form': form, 'recovery': req})
 
 
+@never_cache
 @login_required
 def trusted_contacts_view(request):
     contacts = TrustedContact.objects.filter(owner=request.user).select_related('contact')
@@ -722,6 +867,12 @@ def trusted_contact_add(request):
         return redirect('trusted_contacts')
     obj, created = TrustedContact.objects.get_or_create(owner=request.user, contact=target)
     if created:
+        record(
+            action=AuditAction.TRUSTED_CONTACT_ADDED,
+            actor=request.user,
+            target_user=target,
+            metadata={'ip': _client_ip(request)},
+        )
         messages.success(request, f'{target.username} added as a trusted contact.')
     else:
         messages.info(request, f'{target.username} is already a trusted contact.')
@@ -731,14 +882,28 @@ def trusted_contact_add(request):
 @login_required
 @require_POST
 def trusted_contact_remove(request, contact_id):
-    deleted, _ = TrustedContact.objects.filter(owner=request.user, contact_id=contact_id).delete()
-    if deleted:
+    contact = (
+        TrustedContact.objects
+        .filter(owner=request.user, contact_id=contact_id)
+        .select_related('contact')
+        .first()
+    )
+    if contact is not None:
+        target = contact.contact
+        contact.delete()
+        record(
+            action=AuditAction.TRUSTED_CONTACT_REMOVED,
+            actor=request.user,
+            target_user=target,
+            metadata={'ip': _client_ip(request)},
+        )
         messages.success(request, 'Trusted contact removed.')
     else:
         messages.error(request, 'Trusted contact not found.')
     return redirect('trusted_contacts')
 
 
+@never_cache
 @login_required
 def recovery_approvals_view(request):
     pending = PeerRecoveryRequest.objects.filter(

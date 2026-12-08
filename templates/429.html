@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Too many requests{% endblock %}
+{% block page_heading %}Too many requests{% endblock %}
+{% block content %}
+{% include "includes/error_card.html" with error_tone="danger" error_title="Too many requests" error_message="For your security, this action is temporarily paused. Please wait a few minutes and try again." %}
+{% endblock %}
+{% block main %}
+{% include "includes/error_card.html" with error_tone="danger" error_title="Too many requests" error_message="For your security, this action is temporarily paused. Please wait a few minutes and try again." %}
+{% endblock %}

@@ -3,10 +3,17 @@ from django.urls import include, path
 from django.views import defaults as default_views
 from django.views.generic import RedirectView
 
-from .views import health
+from .views import favicon, health, robots_txt
+
+admin.site.site_header = 'TrustVault administration'
+admin.site.site_title = 'TrustVault administration'
+admin.site.index_title = 'Operations'
 
 urlpatterns = [
     path('healthz/', health, name='health'),
+    path('robots.txt', robots_txt, name='robots'),
+    path('favicon.ico', favicon, name='favicon'),
+    path('favicon.svg', favicon, name='favicon_svg'),
     path('', RedirectView.as_view(pattern_name='dashboard', permanent=False)),
     path('admin/', admin.site.urls),
     path('accounts/', include('accounts.urls')),

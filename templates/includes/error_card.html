@@ -1,0 +1,20 @@
+<div class="card" style="max-width:640px;margin:40px auto;text-align:center;padding:44px 30px;">
+    <div class="empty-icon"{% if error_tone == 'danger' %} style="background:var(--danger-pale);color:var(--danger);"{% endif %} aria-hidden="true">
+        {% if error_icon == 'search' %}
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        {% elif error_icon == 'lock' %}
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>
+        {% else %}
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 7v6M12 16h.01"/></svg>
+        {% endif %}
+    </div>
+    <h1 class="page-title mb-4">{{ error_title }}</h1>
+    <p class="muted">{{ error_message }}</p>
+    <div class="form-actions" style="justify-content:center;">
+        {% if user.is_authenticated %}
+        <a class="btn" href="{% url 'dashboard' %}">Back to dashboard</a>
+        {% else %}
+        <a class="btn" href="{% url 'login' %}">Go to sign in</a>
+        {% endif %}
+    </div>
+</div>

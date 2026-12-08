@@ -25,13 +25,19 @@
     <form method="post" novalidate>
         {% csrf_token %}
         {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        {% if error %}
+        <div class="info-banner danger" role="alert" id="login-error">
+            <svg class="info-banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5M12 15h.01"/></svg>
+            <div>Sign-in failed. Check your details and try again.</div>
+        </div>
+        {% endif %}
         <div class="form-field">
             <label for="username">Email or username</label>
-            <input id="username" type="text" name="username" placeholder="Enter your email or username" required autofocus autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ username|default:'' }}">
+            <input id="username" type="text" name="username" placeholder="Enter your email or username" required autofocus autocomplete="username" autocapitalize="none" spellcheck="false" value="{{ username|default:'' }}"{% if error %} aria-invalid="true" aria-describedby="login-error"{% endif %}>
         </div>
         <div class="form-field">
             <label for="password">Password</label>
-            <input id="password" type="password" name="password" placeholder="Enter your password" required autocomplete="current-password">
+            <input id="password" type="password" name="password" placeholder="Enter your password" required autocomplete="current-password"{% if error %} aria-invalid="true" aria-describedby="login-error"{% endif %}>
         </div>
         <div class="auth-links">
             <span></span>

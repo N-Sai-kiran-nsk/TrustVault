@@ -6,15 +6,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}TrustVault{% endblock %} | TrustVault</title>
     <meta name="description" content="TrustVault - a secure workspace for private documents and controlled sharing.">
+    <link rel="icon" type="image/svg+xml" href="{% url 'favicon_svg' %}">
     <link rel="stylesheet" href="{% static 'css/vault.css' %}">
-    <script>document.documentElement.classList.remove('no-js');</script>
 </head>
 <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
     {% if user.is_authenticated %}
     <div class="app-shell">
         <div class="nav-overlay" data-nav-overlay aria-hidden="true"></div>
-        <aside class="nav-rail" data-nav-rail aria-label="Primary navigation">
+        <aside id="nav-rail" class="nav-rail" data-nav-rail aria-label="Primary navigation">
             <a class="rail-brand" href="{% url 'dashboard' %}">
                 {% include "includes/brand_mark.html" with svg_class="brand-mark" %}
                 <span>
@@ -57,7 +57,7 @@
         <div class="app-main">
             <header class="topbar">
                 <div class="topbar-left">
-                    <button type="button" class="mobile-nav-toggle" data-nav-toggle aria-controls="main-content" aria-expanded="false" aria-label="Open navigation menu">
+                    <button type="button" class="mobile-nav-toggle" data-nav-toggle aria-controls="nav-rail" aria-expanded="false" aria-label="Open navigation menu">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
                     </button>
                     <div class="topbar-title-wrap">

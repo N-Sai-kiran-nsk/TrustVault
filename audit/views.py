@@ -17,7 +17,12 @@ from .services import verify_chain
 
 def _csv_safe(value):
     text = '' if value is None else str(value)
-    if text.startswith(('=', '+', '-', '@')):
+    # Neutralise spreadsheet formulas even when they are preceded by
+    # whitespace/control characters (a common bypass of naive checks).
+    candidate = text.lstrip()
+    while candidate and (ord(candidate[0]) < 32 or ord(candidate[0]) == 127):
+        candidate = candidate[1:]
+    if candidate.startswith(('=', '+', '-', '@')):
         return "'" + text
     return text
 
@@ -26,7 +31,11 @@ def _scoped_entries(request):
     entries = AuditLog.objects.select_related('actor', 'document', 'target_user')
     if not (request.user.is_staff or request.user.is_superuser):
         owned_document_ids = Document.objects.filter(owner=request.user).values_list('id', flat=True)
-        entries = entries.filter(Q(document_id__in=owned_document_ids) | Q(document__isnull=True, actor=request.user))
+        entries = entries.filter(
+            Q(document_id__in=owned_document_ids)
+            | Q(document__isnull=True, actor=request.user)
+            | Q(document__isnull=True, target_user=request.user)
+        )
     action = request.GET.get('action', '').strip()
     if action in AuditAction.values:
         entries = entries.filter(action=action)

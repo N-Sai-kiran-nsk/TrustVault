@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import dj_database_url
+from django.utils.csp import CSP
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -59,13 +60,16 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
 
     # TrustVault applications
-    'accounts',
+    'accounts.apps.AccountsConfig',
     'documents',
     'audit',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'django.middleware.csp.ContentSecurityPolicyMiddleware',
+    'config.middleware.SecurityHeadersMiddleware',
+    'config.middleware.AdminLoginThrottleMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -85,6 +89,7 @@ TEMPLATES = [
         'OPTIONS': {
             'context_processors': [
                 'django.template.context_processors.request',
+                'django.template.context_processors.csp',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
             ],
@@ -117,6 +122,28 @@ else:
     }
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# Cache ------------------------------------------------------------------
+# Login/OTP throttling and the admin-login guard use Django's cache.  A
+# process-local LocMem cache silently doubles the attempt budget when Gunicorn
+# runs more than one worker.  Production therefore uses a filesystem cache
+# shared by all workers on the instance.  For multi-instance deployments point
+# CACHES at Redis/Memcached (the interface is unchanged).
+if DEBUG or 'test' in sys.argv:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        }
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
+            'LOCATION': str(BASE_DIR / '.cache'),
+            'TIMEOUT': 300,
+        }
+    }
 
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -222,6 +249,17 @@ LOGIN_THROTTLE_MAX_ATTEMPTS = int(
     os.getenv('LOGIN_THROTTLE_MAX_ATTEMPTS', '10')
 )
 
+# Client IP resolution behind the platform proxy.  On Render the request
+# normally arrives through Cloudflare, which overwrites CF-Connecting-IP; the
+# fallback keeps local development and direct requests safe.
+CLIENT_IP_HEADER = os.getenv(
+    'CLIENT_IP_HEADER',
+    'CF-Connecting-IP' if RENDER_EXTERNAL_HOSTNAME else '',
+).strip()
+CLIENT_IP_TRUST_X_FORWARDED_FOR = env_bool(
+    'CLIENT_IP_TRUST_X_FORWARDED_FOR', False
+)
+
 # Email auth / 2FA
 REQUIRE_EMAIL_VERIFICATION = env_bool('REQUIRE_EMAIL_VERIFICATION', False)
 REQUIRE_LOGIN_2FA = env_bool('REQUIRE_LOGIN_2FA', False)
@@ -240,11 +278,32 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024
 CSRF_FAILURE_VIEW = 'config.views.csrf_failure'
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = 'same-origin'
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin'
 X_FRAME_OPTIONS = 'DENY'
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_SAMESITE = 'Lax'
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Django 6.1's built-in CSP middleware.  Scripts are restricted to same-origin
+# files plus a per-response nonce (Django admin uses the nonce).  Inline styles
+# remain permitted because the templates use utility style attributes; no
+# inline event handlers are used anywhere in the application.
+SECURE_CSP = {
+    'default-src': [CSP.SELF],
+    'base-uri': [CSP.SELF],
+    'object-src': [CSP.NONE],
+    'frame-ancestors': [CSP.NONE],
+    'form-action': [CSP.SELF],
+    'script-src': [CSP.SELF, CSP.NONCE],
+    'style-src': [CSP.SELF, CSP.UNSAFE_INLINE],
+    'img-src': [CSP.SELF, 'data:', 'blob:'],
+    'font-src': [CSP.SELF],
+    'connect-src': [CSP.SELF],
+    'manifest-src': [CSP.SELF],
+}
+if not DEBUG:
+    SECURE_CSP['upgrade-insecure-requests'] = True
 
 # Keep the platform health check reachable even when SSL redirect is on.
 SECURE_REDIRECT_EXEMPT = [r'^healthz/$']

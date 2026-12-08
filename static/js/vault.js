@@ -5,29 +5,35 @@
   const toggle = document.querySelector('[data-nav-toggle]');
   const rail = document.querySelector('[data-nav-rail]');
   const overlay = document.querySelector('[data-nav-overlay]');
-  const closeNav = () => {
+  const closeNav = (restoreFocus = false) => {
     if (!rail || !toggle) return;
+    const wasOpen = rail.classList.contains('is-open');
     rail.classList.remove('is-open');
     overlay && overlay.classList.remove('is-open');
     toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-label', 'Open navigation menu');
     document.body.classList.remove('nav-open');
+    if (restoreFocus && wasOpen) toggle.focus({ preventScroll: true });
   };
   const openNav = () => {
     if (!rail || !toggle) return;
     rail.classList.add('is-open');
     overlay && overlay.classList.add('is-open');
     toggle.setAttribute('aria-expanded', 'true');
+    toggle.setAttribute('aria-label', 'Close navigation menu');
     document.body.classList.add('nav-open');
+    const first = rail.querySelector('a[href], button:not([disabled])');
+    first && first.focus({ preventScroll: true });
   };
   if (toggle && rail) {
     toggle.addEventListener('click', () => {
-      rail.classList.contains('is-open') ? closeNav() : openNav();
+      rail.classList.contains('is-open') ? closeNav(true) : openNav();
     });
-    overlay && overlay.addEventListener('click', closeNav);
+    overlay && overlay.addEventListener('click', () => closeNav(true));
     rail.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => {
       if (window.matchMedia('(max-width: 960px)').matches) closeNav();
     }));
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNav(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNav(true); });
     window.addEventListener('resize', () => { if (!window.matchMedia('(max-width: 960px)').matches) closeNav(); });
   }
 
