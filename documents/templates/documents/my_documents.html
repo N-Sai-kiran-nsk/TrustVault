@@ -46,7 +46,7 @@
             <tr>
                 <td><a href="{% url 'document_detail' doc.id %}" style="font-weight:700;">{{ doc.title }}</a></td>
                 <td class="muted small">{{ doc.original_filename }}</td>
-                <td class="muted">{{ doc.shares.count }} {{ doc.shares.count|pluralize:"person,people" }}</td>
+                <td class="muted">{{ doc.share_count }} {{ doc.share_count|pluralize:"person,people" }}</td>
                 <td class="muted small"><span class="num">{{ doc.uploaded_at|date:"Y-m-d H:i" }}</span> UTC</td>
                 <td>
                     <div class="table-actions">

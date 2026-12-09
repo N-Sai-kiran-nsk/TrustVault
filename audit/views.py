@@ -2,11 +2,11 @@ import csv
 import uuid
 
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import render
-from django.utils.text import slugify
 from django.views.decorators.cache import never_cache
 
 from documents.models import Document
@@ -77,7 +77,17 @@ def audit_logs(request):
             ])
         return response
 
-    chain_ok, broken_at = verify_chain()
+    # Verifying the full hash chain scans every audit row. Cache the result
+    # briefly so normal page loads stay fast; force recheck with ?verify=1.
+    force_verify = request.GET.get('verify') == '1'
+    cache_key = 'trustvault:audit-chain:v1'
+    cached = None if force_verify else cache.get(cache_key)
+    if cached is None:
+        chain_ok, broken_at = verify_chain()
+        cache.set(cache_key, (chain_ok, broken_at), 300)
+    else:
+        chain_ok, broken_at = cached
+
     paginator = Paginator(entries.order_by('-id'), 25)
     page = paginator.get_page(request.GET.get('page'))
     return render(
